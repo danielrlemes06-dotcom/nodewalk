@@ -1,2 +1,14 @@
-export { addEdge, addNode, createEmptyGraph, getNeighbors, removeEdge, removeNode } from './graph'
+﻿export { addEdge, addNode, createEmptyGraph, getNeighbors, removeEdge, removeNode } from './graph'
 export type { Neighbor } from './graph'
+export {
+  commitHistory,
+  createHistory,
+  getNextNodeLabel,
+  HISTORY_LIMIT,
+  indexToLabel,
+  normalizeEdgesForUndirected,
+  redoHistory,
+  screenToSvgPoint,
+  undoHistory,
+} from './editor'
+export type { HistoryState, ScreenRect, SvgViewBox } from './editor'
