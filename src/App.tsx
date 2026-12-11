@@ -1,12 +1,18 @@
-﻿import { useEffect } from 'react'
+﻿import { useCallback, useEffect, useMemo, useState } from 'react'
 import { GraphCanvas } from './components/GraphCanvas'
+import { PlayerControls } from './components/PlayerControls'
+import { StepPanel } from './components/StepPanel'
 import { Toolbar } from './components/Toolbar'
+import { AlgorithmPicker } from './components/AlgorithmPicker'
 import { useGraphEditor } from './hooks/useGraphEditor'
+import { usePlayer } from './hooks/usePlayer'
+import { algorithms } from './core/algorithms'
+import type { AlgorithmDefinition } from './core/algorithms'
 
 function isTypingTarget(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null
   const tag = element?.tagName?.toLowerCase()
-  return tag === 'input' || tag === 'textarea' || Boolean(element?.isContentEditable)
+  return tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(element?.isContentEditable)
 }
 
 function App() {
@@ -28,7 +34,7 @@ function App() {
     moveDraggedNode,
     stopDraggingNode,
     deleteSelected,
-    handleNodeClickInEdgeMode,
+    handleNodeClickInEdgeMode: handleNodeClickInEdgeModeRaw,
     updatePendingEdgePointer,
     cancelPendingEdge,
     setEdgeWeight,
@@ -39,16 +45,112 @@ function App() {
     redo,
   } = useGraphEditor()
 
+  const {
+    state: playerState,
+    currentStep,
+    load,
+    play,
+    pause,
+    next,
+    prev,
+    reset,
+    setSpeed,
+    goto,
+  } = usePlayer()
+
+  const [startNodeId, setStartNodeId] = useState<string | null>(null)
+  const [isPickingStartNode, setIsPickingStartNode] = useState(false)
+
+  const hasSteps = playerState.steps.length > 0
+  const isAnimating = playerState.status === 'playing' || playerState.index > -1
+  const isReadOnly = isAnimating
+
+  // Se o usuário editar o grafo, descarta passos carregados para não animar grafo desatualizado.
+  const discardStepsIfNeeded = useCallback(() => {
+    if (hasSteps) {
+      load([])
+    }
+  }, [hasSteps, load])
+
+  const guardEdit = useCallback(
+    <Args extends unknown[]>(fn: (...args: Args) => void) =>
+      (...args: Args) => {
+        if (isReadOnly) return
+        discardStepsIfNeeded()
+        fn(...args)
+      },
+    [discardStepsIfNeeded, isReadOnly],
+  )
+
+  // Wrappers de edição (bloqueiam em read-only e descartam passos carregados).
+  const handleCreateNode = useMemo(() => guardEdit(createNodeAt), [guardEdit, createNodeAt])
+  const handleStartDragNode = useMemo(() => guardEdit(startDraggingNode), [guardEdit, startDraggingNode])
+  const handleMoveDragNode = useMemo(() => guardEdit(moveDraggedNode), [guardEdit, moveDraggedNode])
+  const handleStopDragNode = useMemo(() => guardEdit(stopDraggingNode), [guardEdit, stopDraggingNode])
+  const handleDeleteSelected = useMemo(() => guardEdit(deleteSelected), [guardEdit, deleteSelected])
+  const handleNodeClickInEdgeMode = useMemo(
+    () => guardEdit(handleNodeClickInEdgeModeRaw),
+    [guardEdit, handleNodeClickInEdgeModeRaw],
+  )
+  const handleSetEdgeWeight = useMemo(() => guardEdit(setEdgeWeight), [guardEdit, setEdgeWeight])
+
+  const handleSetDirected = useCallback(() => {
+    if (isReadOnly) return
+    discardStepsIfNeeded()
+    setDirected(!graph.directed)
+  }, [discardStepsIfNeeded, graph.directed, isReadOnly, setDirected])
+
+  const handleSetWeighted = useCallback(() => {
+    if (isReadOnly) return
+    discardStepsIfNeeded()
+    setWeighted(!graph.weighted)
+  }, [discardStepsIfNeeded, graph.weighted, isReadOnly, setWeighted])
+
+  const handleClearGraph = useCallback(() => {
+    if (isReadOnly) return
+    discardStepsIfNeeded()
+    clearGraph()
+    setStartNodeId(null)
+    setIsPickingStartNode(false)
+  }, [clearGraph, discardStepsIfNeeded, isReadOnly])
+
+  const handleBackToEdit = useCallback(() => {
+    reset()
+    load([])
+  }, [load, reset])
+
+  const handleRunAlgorithm = useCallback(
+    (algorithm: AlgorithmDefinition) => {
+      const steps = algorithm.run(graph, { startNode: startNodeId ?? undefined })
+      load(steps)
+      // Começa no primeiro passo para feedback imediato.
+      goto(0)
+    },
+    [goto, graph, load, startNodeId],
+  )
+
+  // Clique no canvas para escolher nó inicial (quando solicitado pelo picker).
+  const handleSelectNode = useCallback(
+    (nodeId: string | null) => {
+      if (isPickingStartNode && nodeId) {
+        setStartNodeId(nodeId)
+        setIsPickingStartNode(false)
+      }
+      selectNode(nodeId)
+    },
+    [isPickingStartNode, selectNode],
+  )
+
   // Atalhos globais de teclado (desativados enquanto digita em inputs).
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if (isTypingTarget(event.target)) return
-
       const key = event.key.toLowerCase()
       const ctrlOrMeta = event.ctrlKey || event.metaKey
 
-      // Desfazer / refazer
+      // Desfazer / refazer (somente no modo edição).
       if (ctrlOrMeta && key === 'z') {
+        if (isReadOnly) return
         event.preventDefault()
         if (event.shiftKey) {
           if (canRedo) redo()
@@ -58,45 +160,45 @@ function App() {
         return
       }
       if (ctrlOrMeta && key === 'y') {
+        if (isReadOnly) return
         event.preventDefault()
         if (canRedo) redo()
         return
       }
 
-      // Não dispara atalhos de modo quando há modificadores (evita conflito com atalhos do SO).
       if (ctrlOrMeta || event.altKey) return
 
-      if (key === 'n') {
-        event.preventDefault()
-        setMode('node')
-        return
-      }
-      if (key === 'e') {
-        event.preventDefault()
-        setMode('edge')
-        return
-      }
-      if (key === 's') {
-        event.preventDefault()
-        setMode('select')
-        return
-      }
-      if (key === 'escape') {
-        // Cancela ação atual (ex.: criação de aresta pendente).
-        if (pendingEdgeSourceId) {
+      // Atalhos de modo só fazem sentido na edição.
+      if (!isReadOnly) {
+        if (key === 'n') {
           event.preventDefault()
-          cancelPendingEdge()
+          setMode('node')
+          return
+        }
+        if (key === 'e') {
+          event.preventDefault()
+          setMode('edge')
+          return
+        }
+        if (key === 's') {
+          event.preventDefault()
+          setMode('select')
+          return
+        }
+        if (key === 'escape' && isPickingStartNode) {
+          event.preventDefault()
+          setIsPickingStartNode(false)
         }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [canRedo, canUndo, cancelPendingEdge, pendingEdgeSourceId, redo, setMode, undo])
+  }, [canRedo, canUndo, isPickingStartNode, isReadOnly, redo, setMode, undo])
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
-      <header className="flex flex-col gap-3 border-b border-slate-800 bg-slate-950/90 px-4 py-3 backdrop-blur lg:flex-row lg:items-center lg:justify-between">
+      <header className="flex flex-col gap-3 border-b border-slate-800 bg-slate-950/90 px-4 py-3 backdrop-blur xl:flex-row xl:items-start xl:justify-between">
         <div className="flex items-baseline gap-3">
           <h1 className="text-xl font-semibold tracking-tight text-slate-50">Nodewalk</h1>
           <span className="text-sm text-slate-400">
@@ -104,68 +206,113 @@ function App() {
           </span>
         </div>
 
-        <Toolbar
-          mode={mode}
-          directed={graph.directed}
-          weighted={graph.weighted}
-          onModeChange={setMode}
-          onToggleDirected={() => setDirected(!graph.directed)}
-          onToggleWeighted={() => setWeighted(!graph.weighted)}
-          onClearGraph={clearGraph}
-        />
+        <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
+          <div className={isReadOnly ? 'pointer-events-none opacity-50' : ''}>
+            <Toolbar
+              mode={mode}
+              directed={graph.directed}
+              weighted={graph.weighted}
+              onModeChange={setMode}
+              onToggleDirected={handleSetDirected}
+              onToggleWeighted={handleSetWeighted}
+              onClearGraph={handleClearGraph}
+            />
+          </div>
+
+          <AlgorithmPicker
+            algorithms={algorithms}
+            graph={graph}
+            startNodeId={startNodeId}
+            disabled={isReadOnly}
+            onPickStartNode={() => { setIsPickingStartNode(true); setMode('select') }}
+            onClearStartNode={() => setStartNodeId(null)}
+            onRun={handleRunAlgorithm}
+          />
+        </div>
       </header>
 
-      <main className="relative min-h-0 flex-1">
-        <GraphCanvas
-          graph={graph}
-          mode={mode}
-          selectedNodeId={selectedNodeId}
-          selectedEdgeId={selectedEdgeId}
-          draggingNodeId={draggingNodeId}
-          pendingEdgeSourceId={pendingEdgeSourceId}
-          pendingEdgePointer={pendingEdgePointer}
-          onSelectNode={selectNode}
-          onSelectEdge={selectEdge}
-          onCreateNode={createNodeAt}
-          onStartDragNode={startDraggingNode}
-          onMoveDragNode={moveDraggedNode}
-          onStopDragNode={stopDraggingNode}
-          onDeleteSelected={deleteSelected}
-          onNodeClickInEdgeMode={handleNodeClickInEdgeMode}
-          onUpdatePendingEdgePointer={updatePendingEdgePointer}
-          onCancelPendingEdge={cancelPendingEdge}
-          onSetEdgeWeight={setEdgeWeight}
+      {isReadOnly && (
+        <div className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-100">
+          <p>
+            Modo visualização: a animação está ativa. A edição do grafo está bloqueada para evitar
+            inconsistências.
+          </p>
+          <button
+            type="button"
+            onClick={handleBackToEdit}
+            className="shrink-0 rounded-md border border-amber-400/40 bg-amber-400/10 px-3 py-1 text-xs font-medium text-amber-100 hover:bg-amber-400/20"
+          >
+            Voltar a editar
+          </button>
+        </div>
+      )}
+
+      <div className="flex min-h-0 flex-1 flex-col">
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <main className="relative min-h-[320px] min-w-0 flex-1">
+            <GraphCanvas
+              graph={graph}
+              mode={mode}
+              selectedNodeId={selectedNodeId}
+              selectedEdgeId={selectedEdgeId}
+              draggingNodeId={draggingNodeId}
+              pendingEdgeSourceId={pendingEdgeSourceId}
+              pendingEdgePointer={pendingEdgePointer}
+              activeStep={currentStep}
+              readOnly={isReadOnly}
+              startNodeId={startNodeId}
+              onSelectNode={handleSelectNode}
+              onSelectEdge={selectEdge}
+              onCreateNode={handleCreateNode}
+              onStartDragNode={handleStartDragNode}
+              onMoveDragNode={handleMoveDragNode}
+              onStopDragNode={handleStopDragNode}
+              onDeleteSelected={handleDeleteSelected}
+              onNodeClickInEdgeMode={handleNodeClickInEdgeMode}
+              onUpdatePendingEdgePointer={updatePendingEdgePointer}
+              onCancelPendingEdge={cancelPendingEdge}
+              onSetEdgeWeight={handleSetEdgeWeight}
+            />
+
+            {!isReadOnly && (
+              <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-slate-800 bg-slate-950/80 px-3 py-2 text-xs text-slate-400 backdrop-blur">
+                <p>
+                  <span className="text-slate-300">Dica:</span>{' '}
+                  {isPickingStartNode
+                    ? 'clique em um nó para defini-lo como nó inicial.'
+                    : mode === 'node'
+                      ? 'clique no canvas para criar um nó.'
+                      : mode === 'select'
+                        ? 'arraste um nó para mover. Delete remove nó/aresta selecionada.'
+                        : pendingEdgeSourceId
+                          ? 'escolha o nó de destino (clique no vazio ou Esc para cancelar).'
+                          : 'clique em um nó e depois em outro para criar uma aresta.'}
+                </p>
+              </div>
+            )}
+          </main>
+
+          <StepPanel step={currentStep} stepIndex={playerState.index} totalSteps={playerState.steps.length} />
+        </div>
+
+        <PlayerControls
+          status={playerState.status}
+          speed={playerState.speed}
+          stepIndex={playerState.index}
+          totalSteps={playerState.steps.length}
+          hasSteps={hasSteps}
+          onPlay={play}
+          onPause={pause}
+          onNext={next}
+          onPrev={prev}
+          onReset={reset}
+          onSetSpeed={setSpeed}
+          onGoto={goto}
         />
-
-        <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-slate-800 bg-slate-950/80 px-3 py-2 text-xs text-slate-400 backdrop-blur">
-          <p>
-            <span className="text-slate-300">Dica:</span>{' '}
-            {mode === 'node' && 'clique no canvas para criar um nó.'}
-            {mode === 'select' && 'arraste um nó para mover. Delete remove nó/aresta selecionada.'}
-            {mode === 'edge' &&
-              (pendingEdgeSourceId
-                ? 'escolha o nó de destino (clique no vazio ou Esc para cancelar).'
-                : 'clique em um nó e depois em outro para criar uma aresta.')}
-          </p>
-        </div>
-
-        <div className="pointer-events-none absolute bottom-3 right-3 rounded-md border border-slate-800 bg-slate-950/70 px-3 py-2 text-[11px] text-slate-500 backdrop-blur">
-          <p className="text-slate-400">Atalhos</p>
-          <p>
-            <span className="text-slate-300">N</span> nó · <span className="text-slate-300">E</span>{' '}
-            aresta · <span className="text-slate-300">S</span> selecionar
-          </p>
-          <p>
-            <span className="text-slate-300">Ctrl+Z</span> desfazer ·{' '}
-            <span className="text-slate-300">Ctrl+Shift+Z</span> refazer
-          </p>
-          <p>
-            <span className="text-slate-300">Esc</span> cancelar ação
-          </p>
-        </div>
-      </main>
+      </div>
     </div>
   )
 }
 
 export default App
+

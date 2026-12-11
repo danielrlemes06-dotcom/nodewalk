@@ -1,4 +1,11 @@
-﻿export { addEdge, addNode, createEmptyGraph, getNeighbors, removeEdge, removeNode } from './graph'
+﻿export {
+  addEdge,
+  addNode,
+  createEmptyGraph,
+  getNeighbors,
+  removeEdge,
+  removeNode,
+} from './graph'
 export type { Neighbor } from './graph'
 export {
   commitHistory,
@@ -12,3 +19,5 @@ export {
   undoHistory,
 } from './editor'
 export type { HistoryState, ScreenRect, SvgViewBox } from './editor'
+export { validateSteps } from './validateSteps'
+export type { StepValidationResult } from './validateSteps'
