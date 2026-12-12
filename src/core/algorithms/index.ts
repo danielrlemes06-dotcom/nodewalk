@@ -1,10 +1,18 @@
 ﻿import { bfsAlgorithm } from './bfs'
 import { dfsAlgorithm } from './dfs'
 import { dijkstraAlgorithm } from './dijkstra'
+import { kruskalAlgorithm } from './kruskal'
+import { primAlgorithm } from './prim'
 import type { AlgorithmDefinition } from './types'
 
 /** Lista de algoritmos disponíveis na interface. */
-export const algorithms: AlgorithmDefinition[] = [bfsAlgorithm, dfsAlgorithm, dijkstraAlgorithm]
+export const algorithms: AlgorithmDefinition[] = [
+  bfsAlgorithm,
+  dfsAlgorithm,
+  dijkstraAlgorithm,
+  primAlgorithm,
+  kruskalAlgorithm,
+]
 
 export function getAlgorithmById(id: string): AlgorithmDefinition | undefined {
   return algorithms.find((algorithm) => algorithm.id === id)

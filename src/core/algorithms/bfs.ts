@@ -1,7 +1,7 @@
 ﻿import type { NodeVisualState } from '../types'
 import type { AlgorithmDefinition } from './types'
 import { getNeighbors } from '../utils'
-import { buildBaseStates, labelOf, snapshotStep } from './helpers'
+import { buildBaseStates, labelOf, labelsOf, snapshotStep, sortNeighbors } from './helpers'
 
 /** Pseudocódigo (referência para o campo `line` dos passos). */
 export const BFS_PSEUDOCODE: string[] = [
@@ -99,7 +99,7 @@ export const bfsAlgorithm: AlgorithmDefinition = {
         ),
       )
 
-      const neighbors = getNeighbors(graph, currentId).sort((a, b) => a.node.id.localeCompare(b.node.id))
+      const neighbors = sortNeighbors(getNeighbors(graph, currentId))
       for (const neighbor of neighbors) {
         // Linha 7: explorar aresta
         edgeStates[neighbor.edge.id] = 'active'
@@ -163,7 +163,7 @@ export const bfsAlgorithm: AlgorithmDefinition = {
     }
 
     // Linha 14: fim
-    const orderLabels = visitOrder.map((id) => labelOf(graph.nodes, id)).join(', ')
+    const orderLabels = labelsOf(graph.nodes, visitOrder)
     steps.push(
       snapshotStep('done', nodeStates, edgeStates, `Ordem de visita: ${orderLabels}.`, 14, {
         queue: [],

@@ -28,9 +28,28 @@ export function validateSteps(graph: Graph, steps: AlgorithmStep[]): StepValidat
     }
 
     for (const entry of step.structures?.queue ?? []) {
-      const nodeId = typeof entry === 'string' ? entry : entry.nodeId
-      if (!nodeIds.has(nodeId)) {
-        errors.push(`Passo ${index}: queue referencia nó inexistente (${nodeId}).`)
+      if (typeof entry === 'string') {
+        if (!nodeIds.has(entry)) {
+          errors.push(`Passo ${index}: queue referencia nó inexistente (${entry}).`)
+        }
+        continue
+      }
+
+      if ('nodeId' in entry) {
+        if (!nodeIds.has(entry.nodeId)) {
+          errors.push(`Passo ${index}: queue referencia nó inexistente (${entry.nodeId}).`)
+        }
+        continue
+      }
+
+      if (!edgeIds.has(entry.edgeId)) {
+        errors.push(`Passo ${index}: queue referencia aresta inexistente (${entry.edgeId}).`)
+      }
+      if (!nodeIds.has(entry.source)) {
+        errors.push(`Passo ${index}: aresta da fila tem origem inexistente (${entry.source}).`)
+      }
+      if (!nodeIds.has(entry.target)) {
+        errors.push(`Passo ${index}: aresta da fila tem destino inexistente (${entry.target}).`)
       }
     }
 
@@ -54,6 +73,29 @@ export function validateSteps(graph: Graph, steps: AlgorithmStep[]): StepValidat
         }
         if (typeof predecessor === 'string' && !nodeIds.has(predecessor)) {
           errors.push(`Passo ${index}: predecessor inexistente (${predecessor}).`)
+        }
+      }
+    }
+
+    const sets = step.structures?.extra?.sets
+    if (Array.isArray(sets)) {
+      for (const group of sets) {
+        if (!Array.isArray(group)) continue
+        for (const nodeId of group) {
+          if (typeof nodeId === 'string' && !nodeIds.has(nodeId)) {
+            errors.push(`Passo ${index}: conjunto referencia nó inexistente (${nodeId}).`)
+          }
+        }
+      }
+    }
+
+    const treeEdges = step.structures?.extra?.treeEdges
+    if (Array.isArray(treeEdges)) {
+      for (const item of treeEdges) {
+        if (!item || typeof item !== 'object') continue
+        const edgeId = (item as Record<string, unknown>).edgeId
+        if (typeof edgeId === 'string' && !edgeIds.has(edgeId)) {
+          errors.push(`Passo ${index}: resumo da árvore referencia aresta inexistente (${edgeId}).`)
         }
       }
     }

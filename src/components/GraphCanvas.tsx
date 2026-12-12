@@ -2,6 +2,7 @@
 import type { AlgorithmStep, Graph, GraphEdge, GraphNode } from '../core/types'
 import { screenToSvgPoint } from '../core/utils'
 import type { EditorMode, SvgPoint } from '../hooks/useGraphEditor'
+import { parseSets, setColorAt } from './setPalette'
 
 type NodeState = NonNullable<AlgorithmStep['nodeStates'][string]>
 type EdgeState = NonNullable<AlgorithmStep['edgeStates'][string]>
@@ -46,10 +47,11 @@ const NODE_PALETTE: Record<NodeState, { fill: string; stroke: string; label: str
 
 const EDGE_PALETTE: Record<EdgeState, { stroke: string; label: string }> = {
   default: { stroke: '#64748b', label: 'Padrão' },
+  queued: { stroke: '#38bdf8', label: 'Na fila' },
   active: { stroke: '#f59e0b', label: 'Ativa' },
   selected: { stroke: '#4ade80', label: 'Selecionada' },
   rejected: { stroke: '#f87171', label: 'Rejeitada' },
-  path: { stroke: '#a78bfa', label: 'Caminho' },
+  path: { stroke: '#a78bfa', label: 'Caminho/árvore' },
 }
 
 /** Converte coordenadas de tela (clientX/clientY) para coordenadas do SVG. */
@@ -328,6 +330,14 @@ export function GraphCanvas({
     typeof activeStep?.structures?.extra?.updatedNodeId === 'string'
       ? activeStep.structures.extra.updatedNodeId
       : null
+  const sets = parseSets(activeStep?.structures?.extra)
+  const setColorByNode = new Map<string, string>()
+  if (sets) {
+    sets.forEach((group, index) => {
+      const color = setColorAt(index)
+      for (const nodeId of group) setColorByNode.set(nodeId, color)
+    })
+  }
 
   return (
     <div className="relative h-full w-full">
@@ -352,6 +362,9 @@ export function GraphCanvas({
           </marker>
           <marker id="arrowhead-selected" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" fill="#22d3ee" />
+          </marker>
+          <marker id="arrowhead-queued" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+            <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8" />
           </marker>
           <marker id="arrowhead-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
             <path d="M 0 0 L 10 5 L 0 10 z" fill="#f59e0b" />
@@ -388,6 +401,7 @@ export function GraphCanvas({
               if (graph.directed) {
                 const markerByState: Record<EdgeState, string> = {
                   default: 'url(#arrowhead)',
+                  queued: 'url(#arrowhead-queued)',
                   active: 'url(#arrowhead-active)',
                   selected: 'url(#arrowhead-edge-selected)',
                   rejected: 'url(#arrowhead-rejected)',
@@ -417,7 +431,13 @@ export function GraphCanvas({
                   d={geometry.d}
                   fill="none"
                   stroke={stroke}
-                  strokeWidth={isSelected || (showStepColors && stepEdgeState !== 'default') ? 2.8 : 2}
+                  strokeWidth={
+                    showStepColors && stepEdgeState === 'path'
+                      ? 4
+                      : isSelected || (showStepColors && stepEdgeState !== 'default')
+                        ? 2.8
+                        : 2
+                  }
                   strokeLinecap="round"
                   strokeDasharray={isRejected ? '6 5' : undefined}
                   markerEnd={markerEnd}
@@ -499,31 +519,38 @@ export function GraphCanvas({
             const isDistanceUpdated = updatedNodeId === node.id
             const badgeWidth = Math.max(30, distanceText.length * 8 + 14)
 
-            const palette = showStepColors
-              ? NODE_PALETTE[stepNodeState]
-              : {
-                  fill:
-                    isSelected || isPendingSource
-                      ? '#164e63'
-                      : isTargetNode
-                        ? '#3b0764'
-                        : isStartNode
-                          ? '#052e2b'
-                          : '#0f172a',
-                  stroke:
-                    isSelected || isPendingSource
-                      ? '#22d3ee'
-                      : isTargetNode
-                        ? '#c084fc'
-                        : isStartNode
-                          ? '#34d399'
-                          : '#94a3b8',
-                }
+            const setColor = setColorByNode.get(node.id)
+            const palette = setColor
+              ? { fill: `${setColor}26`, stroke: setColor }
+              : showStepColors
+                ? NODE_PALETTE[stepNodeState]
+                : {
+                    fill:
+                      isSelected || isPendingSource
+                        ? '#164e63'
+                        : isTargetNode
+                          ? '#3b0764'
+                          : isStartNode
+                            ? '#052e2b'
+                            : '#0f172a',
+                    stroke:
+                      isSelected || isPendingSource
+                        ? '#22d3ee'
+                        : isTargetNode
+                          ? '#c084fc'
+                          : isStartNode
+                            ? '#34d399'
+                            : '#94a3b8',
+                  }
 
             const strokeWidth =
               showStepColors && stepNodeState === 'active'
                 ? 3
-                : isSelected || isPendingSource || isTargetNode || (!showStepColors && isStartNode)
+                : isSelected ||
+                    isPendingSource ||
+                    isTargetNode ||
+                    setColor !== undefined ||
+                    (!showStepColors && isStartNode)
                   ? 3
                   : 2
 
@@ -695,6 +722,11 @@ export function GraphCanvas({
             </div>
           ))}
         </div>
+        {sets && (
+          <p className="mt-2 border-t border-slate-800 pt-1.5 text-[10px] text-slate-400">
+            Cores dos nós = conjuntos do Union-Find
+          </p>
+        )}
         <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-800 pt-1.5">
           <div className="flex items-center gap-1.5">
             <span className="inline-block h-2.5 w-2.5 rounded-full border border-emerald-400 bg-emerald-950" />

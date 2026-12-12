@@ -1,7 +1,7 @@
 ﻿import type { NodeVisualState } from '../types'
 import type { AlgorithmDefinition } from './types'
 import { getNeighbors } from '../utils'
-import { buildBaseStates, labelOf, snapshotStep } from './helpers'
+import { buildBaseStates, labelOf, labelsOf, snapshotStep, sortNeighbors } from './helpers'
 
 /** Pseudocódigo (referência para o campo `line` dos passos). */
 export const DFS_PSEUDOCODE: string[] = [
@@ -68,7 +68,7 @@ export const dfsAlgorithm: AlgorithmDefinition = {
     stack.push({
       nodeId: startNodeId,
       neighborIndex: 0,
-      neighbors: getNeighbors(graph, startNodeId).sort((a, b) => a.node.id.localeCompare(b.node.id)),
+      neighbors: sortNeighbors(getNeighbors(graph, startNodeId)),
       started: false,
     })
     steps.push(
@@ -134,7 +134,7 @@ export const dfsAlgorithm: AlgorithmDefinition = {
           stack.push({
             nodeId: neighbor.node.id,
             neighborIndex: 0,
-            neighbors: getNeighbors(graph, neighbor.node.id).sort((a, b) => a.node.id.localeCompare(b.node.id)),
+            neighbors: sortNeighbors(getNeighbors(graph, neighbor.node.id)),
             started: false,
           })
           steps.push(
@@ -180,7 +180,7 @@ export const dfsAlgorithm: AlgorithmDefinition = {
       }
     }
 
-    const orderLabels = visitOrder.map((id) => labelOf(graph.nodes, id)).join(', ')
+    const orderLabels = labelsOf(graph.nodes, visitOrder)
     steps.push(snapshotStep('done', nodeStates, edgeStates, `Ordem de visita: ${orderLabels}.`, 15, makeStructures()))
 
     return steps

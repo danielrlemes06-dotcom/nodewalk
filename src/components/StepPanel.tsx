@@ -1,4 +1,11 @@
-﻿import type { AlgorithmStep, PriorityQueueStepEntry, QueueEntry } from '../core/types'
+﻿import type {
+  AlgorithmStep,
+  EdgeQueueStepEntry,
+  PriorityQueueStepEntry,
+  QueueEntry,
+  TreeEdgeSummary,
+} from '../core/types'
+import { parseSets, setColorAt } from './setPalette'
 
 interface StepPanelProps {
   step: AlgorithmStep | null
@@ -28,7 +35,11 @@ function EmptyState() {
 }
 
 function isPriorityQueueEntry(entry: QueueEntry): entry is PriorityQueueStepEntry {
-  return typeof entry !== 'string'
+  return typeof entry === 'object' && entry !== null && 'nodeId' in entry
+}
+
+function isEdgeQueueEntry(entry: QueueEntry): entry is EdgeQueueStepEntry {
+  return typeof entry === 'object' && entry !== null && 'edgeId' in entry
 }
 
 function QueueView({ items }: { items: string[] }) {
@@ -87,6 +98,85 @@ function PriorityQueueView({ entries }: { entries: PriorityQueueStepEntry[] }) {
                 )}
               </span>
               <span className="tabular-nums">{formatDistance(entry.distance)}</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function EdgeQueueView({ entries }: { entries: EdgeQueueStepEntry[] }) {
+  if (entries.length === 0) {
+    return <span className="text-xs text-slate-500">(vazia)</span>
+  }
+
+  const sorted = [...entries].sort(
+    (a, b) => a.weight - b.weight || a.edgeId.localeCompare(b.edgeId),
+  )
+
+  return (
+    <div className="space-y-1">
+      <div className="text-[10px] text-slate-500">menor peso no topo</div>
+      <div className="flex flex-col gap-1">
+        {sorted.map((entry, index) => {
+          const isNext = index === 0
+          const sourceLabel = entry.sourceLabel ?? entry.source
+          const targetLabel = entry.targetLabel ?? entry.target
+          return (
+            <div
+              key={entry.edgeId}
+              className={`flex items-center justify-between gap-2 rounded-md border px-2 py-1 font-mono text-xs ${
+                isNext
+                  ? 'border-cyan-500/50 bg-cyan-500/10 text-cyan-100'
+                  : 'border-slate-700 bg-slate-800 text-slate-200'
+              }`}
+            >
+              <span className="flex min-w-0 items-center gap-1.5">
+                <span className="truncate">
+                  {sourceLabel}–{targetLabel}
+                </span>
+                {isNext && (
+                  <span className="shrink-0 text-[9px] uppercase tracking-wide text-cyan-300">
+                    próxima
+                  </span>
+                )}
+              </span>
+              <span className="shrink-0 tabular-nums">{formatDistance(entry.weight)}</span>
+            </div>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+function SetGroupsView({ groups }: { groups: string[][] }) {
+  if (groups.length === 0) {
+    return <span className="text-xs text-slate-500">(sem conjuntos)</span>
+  }
+
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[10px] text-slate-500">conjuntos disjuntos (Union-Find)</div>
+      <div className="flex flex-col gap-1.5">
+        {groups.map((group, index) => {
+          const color = setColorAt(index)
+          return (
+            <div
+              key={group.join('-')}
+              className="flex flex-wrap items-center gap-1 rounded-md border px-2 py-1"
+              style={{ borderColor: `${color}66`, backgroundColor: `${color}14` }}
+            >
+              {group.map((nodeId) => (
+                <span
+                  key={nodeId}
+                  className="rounded px-1.5 py-0.5 font-mono text-[11px] font-medium"
+                  style={{ backgroundColor: `${color}33`, color }}
+                >
+                  {nodeId}
+                </span>
+              ))}
             </div>
           )
         })}
@@ -238,14 +328,61 @@ function getNumberRecord(extra: Record<string, unknown> | undefined, key: string
   return Object.keys(result).length > 0 ? result : null
 }
 
+interface TreeSummary {
+  totalWeight: number | null
+  edges: TreeEdgeSummary[]
+}
+
+function getTreeSummary(extra: Record<string, unknown> | undefined): TreeSummary | null {
+  if (!extra) return null
+  const hasTotalWeight = typeof extra.totalWeight === 'number'
+  const rawEdges = extra.treeEdges
+  if (!hasTotalWeight && !Array.isArray(rawEdges)) return null
+
+  const edges: TreeEdgeSummary[] = []
+  if (Array.isArray(rawEdges)) {
+    for (const item of rawEdges) {
+      if (!item || typeof item !== 'object') continue
+      const record = item as Record<string, unknown>
+      if (typeof record.edgeId !== 'string' || typeof record.weight !== 'number') continue
+      const source = typeof record.source === 'string' ? record.source : ''
+      const target = typeof record.target === 'string' ? record.target : ''
+      edges.push({
+        edgeId: record.edgeId,
+        source,
+        target,
+        weight: record.weight,
+        ...(typeof record.sourceLabel === 'string' ? { sourceLabel: record.sourceLabel } : {}),
+        ...(typeof record.targetLabel === 'string' ? { targetLabel: record.targetLabel } : {}),
+      })
+    }
+  }
+
+  return {
+    totalWeight: hasTotalWeight ? (extra.totalWeight as number) : null,
+    edges,
+  }
+}
+
 export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
   const levels = getNumberRecord(step?.structures?.extra, 'levels')
   const discovery = getNumberRecord(step?.structures?.extra, 'discovery')
   const finish = getNumberRecord(step?.structures?.extra, 'finish')
   const previous = getPreviousRecord(step?.structures?.extra, 'previous')
+  const sets = parseSets(step?.structures?.extra)
+  const treeSummary = step?.type === 'done' ? getTreeSummary(step?.structures?.extra) : null
+  const treeProgress = step && step.type !== 'done' ? getTreeSummary(step.structures?.extra) : null
   const queueEntries = step?.structures?.queue
+  const queueKind = step?.structures?.queueKind
+  const edgeQueueEntries = queueEntries?.filter(isEdgeQueueEntry) ?? []
+  const priorityQueueEntries = queueEntries?.filter(isPriorityQueueEntry) ?? []
+  const simpleQueueEntries =
+    queueEntries?.filter((entry): entry is string => typeof entry === 'string') ?? []
+  const usesEdgeQueue =
+    queueKind === 'priority-edges' || (queueKind === undefined && edgeQueueEntries.length > 0)
   const usesPriorityQueue =
-    queueEntries !== undefined && (queueEntries.some(isPriorityQueueEntry) || previous !== null)
+    queueKind === 'priority-nodes' ||
+    (queueKind === undefined && (priorityQueueEntries.length > 0 || previous !== null))
 
   // Mescla tempos de descoberta/término por nó para exibição.
   const dfsTimes = (() => {
@@ -292,14 +429,18 @@ export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
               {queueEntries && (
                 <div className="space-y-1.5">
                   <p className="text-xs font-medium text-slate-300">
-                    {usesPriorityQueue ? 'Fila de prioridade' : 'Fila'}
+                    {usesEdgeQueue
+                      ? 'Fila de prioridade (arestas)'
+                      : usesPriorityQueue
+                        ? 'Fila de prioridade'
+                        : 'Fila'}
                   </p>
-                  {usesPriorityQueue ? (
-                    <PriorityQueueView entries={queueEntries.filter(isPriorityQueueEntry)} />
+                  {usesEdgeQueue ? (
+                    <EdgeQueueView entries={edgeQueueEntries} />
+                  ) : usesPriorityQueue ? (
+                    <PriorityQueueView entries={priorityQueueEntries} />
                   ) : (
-                    <QueueView
-                      items={queueEntries.filter((entry): entry is string => typeof entry === 'string')}
-                    />
+                    <QueueView items={simpleQueueEntries} />
                   )}
                 </div>
               )}
@@ -315,6 +456,27 @@ export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
                 <div className="space-y-1.5">
                   <p className="text-xs text-slate-300">Distâncias</p>
                   <DistanceTable distances={step.structures.distances} previous={previous} />
+                </div>
+              )}
+
+              {sets && (
+                <div className="space-y-1.5">
+                  <p className="text-xs text-slate-300">Grupos (Union-Find)</p>
+                  <SetGroupsView groups={sets} />
+                </div>
+              )}
+
+              {treeProgress && treeProgress.totalWeight !== null && (
+                <div className="rounded-md border border-emerald-500/20 bg-emerald-500/5 px-3 py-2 text-xs text-emerald-100">
+                  <p>
+                    Peso acumulado da árvore:{' '}
+                    <span className="font-mono font-semibold">
+                      {formatDistance(treeProgress.totalWeight)}
+                    </span>
+                  </p>
+                  <p className="text-emerald-200/80">
+                    Arestas na árvore: {treeProgress.edges.length}
+                  </p>
                 </div>
               )}
 
@@ -359,11 +521,51 @@ export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
                 </div>
               )}
 
+              {treeSummary && (
+                <div className="space-y-1.5">
+                  <p className="text-xs font-semibold uppercase tracking-wide text-emerald-300">
+                    Resumo da árvore
+                  </p>
+                  <div className="rounded-md border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-xs text-emerald-100">
+                    <p>
+                      Peso total:{' '}
+                      <span className="font-mono font-semibold">
+                        {treeSummary.totalWeight === null
+                          ? '—'
+                          : formatDistance(treeSummary.totalWeight)}
+                      </span>
+                    </p>
+                    <p>
+                      Arestas escolhidas:{' '}
+                      <span className="font-mono font-semibold">{treeSummary.edges.length}</span>
+                    </p>
+                    {treeSummary.edges.length > 0 ? (
+                      <ul className="mt-1 list-disc space-y-0.5 pl-4 font-mono text-[11px]">
+                        {treeSummary.edges.map((edge) => (
+                          <li key={edge.edgeId}>
+                            {(edge.sourceLabel ?? edge.source)}–
+                            {(edge.targetLabel ?? edge.target)} (peso{' '}
+                            {formatDistance(edge.weight)})
+                          </li>
+                        ))}
+                      </ul>
+                    ) : (
+                      <p className="mt-1 text-emerald-200/80">Nenhuma aresta escolhida.</p>
+                    )}
+                  </div>
+                </div>
+              )}
+
               {!step.structures?.queue &&
                 !step.structures?.stack &&
                 !step.structures?.distances &&
                 !levels &&
-                !dfsTimes && <p className="text-xs text-slate-500">Nenhuma estrutura auxiliar neste passo.</p>}
+                !dfsTimes &&
+                !sets &&
+                !treeSummary &&
+                !treeProgress && (
+                  <p className="text-xs text-slate-500">Nenhuma estrutura auxiliar neste passo.</p>
+                )}
             </div>
           </div>
         )}

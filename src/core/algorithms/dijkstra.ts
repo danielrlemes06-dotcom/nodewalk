@@ -1,8 +1,16 @@
-import type { EdgeVisualState, NodeVisualState, QueueEntry } from '../types'
+import type { AlgorithmStep, EdgeVisualState, NodeVisualState, QueueEntry } from '../types'
 import type { AlgorithmDefinition } from './types'
 import { getNeighbors } from '../utils'
 import { MinPriorityQueue } from '../utils/priorityQueue'
-import { buildBaseStates, labelOf, snapshotStep } from './helpers'
+import {
+  buildBaseStates,
+  edgeWeight,
+  formatDistance,
+  labelOf,
+  labelsOf,
+  snapshotStep,
+  sortNeighborsByNodeAndEdge,
+} from './helpers'
 
 /** Pseudocódigo (referência para o campo `line` dos passos). */
 export const DIJKSTRA_PSEUDOCODE: string[] = [
@@ -25,10 +33,6 @@ export const DIJKSTRA_PSEUDOCODE: string[] = [
 ]
 
 export const DIJKSTRA_NEGATIVE_WEIGHT_ERROR = 'Dijkstra não funciona com pesos negativos.'
-
-function formatDistance(value: number): string {
-  return Number.isFinite(value) ? String(value) : '∞'
-}
 
 export const dijkstraAlgorithm: AlgorithmDefinition = {
   id: 'dijkstra',
@@ -64,7 +68,12 @@ export const dijkstraAlgorithm: AlgorithmDefinition = {
           edgeStates,
           'Nó inicial inválido para executar Dijkstra.',
           3,
-          { queue: [], distances: { ...distances }, extra: { previous: { ...previous } } },
+          {
+            queue: [],
+            queueKind: 'priority-nodes',
+            distances: { ...distances },
+            extra: { previous: { ...previous } },
+          },
         ),
       )
       return steps
@@ -78,7 +87,12 @@ export const dijkstraAlgorithm: AlgorithmDefinition = {
           edgeStates,
           DIJKSTRA_NEGATIVE_WEIGHT_ERROR,
           1,
-          { queue: [], distances: { ...distances }, extra: { previous: { ...previous } } },
+          {
+            queue: [],
+            queueKind: 'priority-nodes',
+            distances: { ...distances },
+            extra: { previous: { ...previous } },
+          },
         ),
       )
       return steps
@@ -96,8 +110,9 @@ export const dijkstraAlgorithm: AlgorithmDefinition = {
     const queueSnapshot = (): QueueEntry[] =>
       queue.toSortedEntries().map((entry) => ({ nodeId: entry.value, distance: entry.priority }))
 
-    const structures = (): NonNullable<ReturnType<typeof snapshotStep>['structures']> => ({
+    const structures = (): NonNullable<AlgorithmStep['structures']> => ({
       queue: queueSnapshot(),
+      queueKind: 'priority-nodes',
       distances: { ...distances },
       extra: { previous: { ...previous } },
     })
@@ -144,13 +159,10 @@ export const dijkstraAlgorithm: AlgorithmDefinition = {
       )
 
       // Linha 6: vizinhos em ordem estável por id (e por id da aresta em arestas paralelas).
-      const neighbors = getNeighbors(graph, currentId).sort((a, b) => {
-        const byNode = a.node.id.localeCompare(b.node.id)
-        return byNode !== 0 ? byNode : a.edge.id.localeCompare(b.edge.id)
-      })
+      const neighbors = sortNeighborsByNodeAndEdge(getNeighbors(graph, currentId))
 
       for (const neighbor of neighbors) {
-        const weight = neighbor.edge.weight ?? 1
+        const weight = edgeWeight(neighbor.edge)
 
         // Linha 7: aresta em análise.
         edgeStates[neighbor.edge.id] = 'active'
@@ -264,7 +276,7 @@ export const dijkstraAlgorithm: AlgorithmDefinition = {
 
       if (path) {
         for (const edgeId of path.edges) finalEdgeStates[edgeId] = 'path'
-        finalMessage = `Caminho: ${path.nodes.map((nodeId) => labelOf(graph.nodes, nodeId)).join(' → ')} (custo ${formatDistance(path.cost)})`
+        finalMessage = `Caminho: ${labelsOf(graph.nodes, path.nodes, ' → ')} (custo ${formatDistance(path.cost)})`
       } else {
         finalMessage = `Destino ${labelOf(graph.nodes, targetNodeId)} é inalcançável a partir de ${labelOf(graph.nodes, startNodeId)}.`
       }
@@ -277,13 +289,13 @@ export const dijkstraAlgorithm: AlgorithmDefinition = {
 
     const unreachable = nodeIds.filter((nodeId) => !Number.isFinite(distances[nodeId]))
     if (unreachable.length > 0) {
-      const labels = unreachable.map((nodeId) => labelOf(graph.nodes, nodeId)).join(', ')
-      finalMessage += ` Nós inalcançáveis: ${labels}.`
+      finalMessage += ` Nós inalcançáveis: ${labelsOf(graph.nodes, unreachable)}.`
     }
 
     steps.push(
       snapshotStep('done', nodeStates, finalEdgeStates, finalMessage, 16, {
         queue: [],
+        queueKind: 'priority-nodes',
         distances: { ...distances },
         extra: { previous: { ...previous } },
       }),

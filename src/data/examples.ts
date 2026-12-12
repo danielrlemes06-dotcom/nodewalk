@@ -171,6 +171,62 @@ const directedUnreachable: Graph = {
   ],
 }
 
+const cableNetwork: Graph = {
+  directed: false,
+  weighted: true,
+  nodes: [
+    node('cb1', 'A', 300, 180),
+    node('cb2', 'B', 600, 150),
+    node('cb3', 'C', 900, 180),
+    node('cb4', 'D', 300, 400),
+    node('cb5', 'E', 600, 400),
+    node('cb6', 'F', 900, 400),
+    node('cb7', 'G', 300, 620),
+    node('cb8', 'H', 600, 620),
+    node('cb9', 'I', 900, 620),
+  ],
+  edges: [
+    edge('cbe1', 'cb1', 'cb2', 4),
+    edge('cbe2', 'cb1', 'cb4', 8),
+    edge('cbe3', 'cb2', 'cb3', 11),
+    edge('cbe4', 'cb2', 'cb5', 7),
+    edge('cbe5', 'cb3', 'cb6', 2),
+    edge('cbe6', 'cb4', 'cb5', 9),
+    edge('cbe7', 'cb4', 'cb7', 6),
+    edge('cbe8', 'cb5', 'cb6', 10),
+    edge('cbe9', 'cb5', 'cb8', 1),
+    edge('cbe10', 'cb6', 'cb9', 3),
+    edge('cbe11', 'cb7', 'cb8', 5),
+    edge('cbe12', 'cb8', 'cb9', 12),
+    edge('cbe13', 'cb1', 'cb5', 14),
+    edge('cbe14', 'cb2', 'cb4', 15),
+    edge('cbe15', 'cb3', 'cb5', 13),
+  ],
+}
+
+const equalWeightGraph: Graph = {
+  directed: false,
+  weighted: true,
+  nodes: [
+    node('eq1', 'A', 300, 200),
+    node('eq2', 'B', 600, 200),
+    node('eq3', 'C', 300, 420),
+    node('eq4', 'D', 600, 420),
+    node('eq5', 'E', 450, 610),
+    node('eq6', 'F', 900, 350),
+  ],
+  edges: [
+    edge('eqe1', 'eq1', 'eq2', 5),
+    edge('eqe2', 'eq1', 'eq3', 5),
+    edge('eqe3', 'eq2', 'eq4', 5),
+    edge('eqe4', 'eq3', 'eq4', 5),
+    edge('eqe5', 'eq3', 'eq5', 5),
+    edge('eqe6', 'eq4', 'eq5', 5),
+    edge('eqe7', 'eq2', 'eq6', 5),
+    edge('eqe8', 'eq4', 'eq6', 5),
+  ],
+}
+
 export const EXAMPLE_GRAPHS: ExampleGraph[] = [
   {
     id: 'binary-tree',
@@ -207,6 +263,18 @@ export const EXAMPLE_GRAPHS: ExampleGraph[] = [
     name: 'Rede direcionada ponderada',
     description: '7 nós, direcionado e ponderado',
     graph: directedWeightedNetwork,
+  },
+  {
+    id: 'cable-network',
+    name: 'Rede de cabos',
+    description: '9 nós, ponderado, vários ciclos (Prim/Kruskal)',
+    graph: cableNetwork,
+  },
+  {
+    id: 'equal-weight-graph',
+    name: 'Grafo com pesos iguais',
+    description: '6 nós, todas as arestas com o mesmo peso (desempate)',
+    graph: equalWeightGraph,
   },
 ]
 

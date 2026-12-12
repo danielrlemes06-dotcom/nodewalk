@@ -19,7 +19,7 @@ export type AlgorithmStepType =
 export type NodeVisualState = 'default' | 'queued' | 'active' | 'visited' | 'done'
 
 /** Estado visual possível de uma aresta durante a animação. */
-export type EdgeVisualState = 'default' | 'active' | 'selected' | 'rejected' | 'path'
+export type EdgeVisualState = 'default' | 'queued' | 'active' | 'selected' | 'rejected' | 'path'
 
 /**
  * Item de fila de prioridade exibido na UI (par nó, distância).
@@ -30,8 +30,31 @@ export interface PriorityQueueStepEntry {
   distance: number
 }
 
-/** Item de fila: id simples (BFS) ou par (nó, distância) da fila de prioridade. */
-export type QueueEntry = string | PriorityQueueStepEntry
+/** Item de fila de prioridade de arestas (usado por Prim e Kruskal). */
+export interface EdgeQueueStepEntry {
+  edgeId: string
+  source: string
+  target: string
+  weight: number
+  sourceLabel?: string
+  targetLabel?: string
+}
+
+/** Item de fila: id simples (BFS), par nó/distância ou aresta com peso. */
+export type QueueEntry = string | PriorityQueueStepEntry | EdgeQueueStepEntry
+
+/** Como a fila do passo deve ser exibida na UI. */
+export type StepQueueKind = 'simple' | 'priority-nodes' | 'priority-edges'
+
+/** Aresta que faz parte da árvore geradora, usada no resumo final. */
+export interface TreeEdgeSummary {
+  edgeId: string
+  source: string
+  target: string
+  weight: number
+  sourceLabel?: string
+  targetLabel?: string
+}
 
 /**
  * Estruturas auxiliares expostas pelo algoritmo no momento do passo.
@@ -39,6 +62,8 @@ export type QueueEntry = string | PriorityQueueStepEntry
  */
 export interface AlgorithmStepStructures {
   queue?: QueueEntry[]
+  /** Dica de renderização da fila (simples, prioridade de nós ou de arestas). */
+  queueKind?: StepQueueKind
   stack?: string[]
   distances?: Record<string, number>
   /** Espaço para dados extras específicos de um algoritmo. */
