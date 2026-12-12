@@ -227,6 +227,141 @@ const equalWeightGraph: Graph = {
   ],
 }
 
+// K4 desenhado como triângulo externo com o quarto vértice no centro (sem cruzamentos).
+const planarK4: Graph = {
+  directed: false,
+  weighted: false,
+  nodes: [
+    node('pk1', 'A', 600, 190),
+    node('pk2', 'B', 370, 560),
+    node('pk3', 'C', 830, 560),
+    node('pk4', 'D', 600, 400),
+  ],
+  edges: [
+    edge('pke1', 'pk1', 'pk2'),
+    edge('pke2', 'pk2', 'pk3'),
+    edge('pke3', 'pk3', 'pk1'),
+    edge('pke4', 'pk4', 'pk1'),
+    edge('pke5', 'pk4', 'pk2'),
+    edge('pke6', 'pk4', 'pk3'),
+  ],
+}
+
+// Cubo Q3: quadrado externo, quadrado interno e quatro arestas de ligação.
+const planarCube: Graph = {
+  directed: false,
+  weighted: false,
+  nodes: [
+    node('q1', 'A', 260, 170),
+    node('q2', 'B', 940, 170),
+    node('q3', 'C', 940, 630),
+    node('q4', 'D', 260, 630),
+    node('q5', 'E', 440, 300),
+    node('q6', 'F', 760, 300),
+    node('q7', 'G', 760, 500),
+    node('q8', 'H', 440, 500),
+  ],
+  edges: [
+    edge('qe1', 'q1', 'q2'),
+    edge('qe2', 'q2', 'q3'),
+    edge('qe3', 'q3', 'q4'),
+    edge('qe4', 'q4', 'q1'),
+    edge('qe5', 'q5', 'q6'),
+    edge('qe6', 'q6', 'q7'),
+    edge('qe7', 'q7', 'q8'),
+    edge('qe8', 'q8', 'q5'),
+    edge('qe9', 'q1', 'q5'),
+    edge('qe10', 'q2', 'q6'),
+    edge('qe11', 'q3', 'q7'),
+    edge('qe12', 'q4', 'q8'),
+  ],
+}
+
+// K5 na posição clássica: pentágono com todas as diagonais.
+const nonPlanarK5: Graph = {
+  directed: false,
+  weighted: false,
+  nodes: [
+    node('k5-1', 'A', 600, 100),
+    node('k5-2', 'B', 885, 307),
+    node('k5-3', 'C', 776, 643),
+    node('k5-4', 'D', 424, 643),
+    node('k5-5', 'E', 315, 307),
+  ],
+  edges: [
+    edge('k5e1', 'k5-1', 'k5-2'),
+    edge('k5e2', 'k5-1', 'k5-3'),
+    edge('k5e3', 'k5-1', 'k5-4'),
+    edge('k5e4', 'k5-1', 'k5-5'),
+    edge('k5e5', 'k5-2', 'k5-3'),
+    edge('k5e6', 'k5-2', 'k5-4'),
+    edge('k5e7', 'k5-2', 'k5-5'),
+    edge('k5e8', 'k5-3', 'k5-4'),
+    edge('k5e9', 'k5-3', 'k5-5'),
+    edge('k5e10', 'k5-4', 'k5-5'),
+  ],
+}
+
+// K3,3 na posição clássica: duas colunas com todas as ligações entre elas.
+const nonPlanarK33: Graph = {
+  directed: false,
+  weighted: false,
+  nodes: [
+    node('k33-1', 'A', 340, 200),
+    node('k33-2', 'B', 340, 400),
+    node('k33-3', 'C', 340, 600),
+    node('k33-4', 'D', 860, 200),
+    node('k33-5', 'E', 860, 400),
+    node('k33-6', 'F', 860, 600),
+  ],
+  edges: [
+    edge('k33e1', 'k33-1', 'k33-4'),
+    edge('k33e2', 'k33-1', 'k33-5'),
+    edge('k33e3', 'k33-1', 'k33-6'),
+    edge('k33e4', 'k33-2', 'k33-4'),
+    edge('k33e5', 'k33-2', 'k33-5'),
+    edge('k33e6', 'k33-2', 'k33-6'),
+    edge('k33e7', 'k33-3', 'k33-4'),
+    edge('k33e8', 'k33-3', 'k33-5'),
+    edge('k33e9', 'k33-3', 'k33-6'),
+  ],
+}
+
+// Petersen: pentágono externo, estrela interna e raios.
+const nonPlanarPetersen: Graph = {
+  directed: false,
+  weighted: false,
+  nodes: [
+    node('po0', 'O0', 600, 80),
+    node('po1', 'O1', 904, 301),
+    node('po2', 'O2', 788, 659),
+    node('po3', 'O3', 412, 659),
+    node('po4', 'O4', 296, 301),
+    node('pi0', 'I0', 600, 245),
+    node('pi1', 'I1', 747, 352),
+    node('pi2', 'I2', 691, 525),
+    node('pi3', 'I3', 509, 525),
+    node('pi4', 'I4', 453, 352),
+  ],
+  edges: [
+    edge('pee1', 'po0', 'po1'),
+    edge('pee2', 'po1', 'po2'),
+    edge('pee3', 'po2', 'po3'),
+    edge('pee4', 'po3', 'po4'),
+    edge('pee5', 'po4', 'po0'),
+    edge('pee6', 'pi0', 'pi2'),
+    edge('pee7', 'pi2', 'pi4'),
+    edge('pee8', 'pi4', 'pi1'),
+    edge('pee9', 'pi1', 'pi3'),
+    edge('pee10', 'pi3', 'pi0'),
+    edge('pee11', 'po0', 'pi0'),
+    edge('pee12', 'po1', 'pi1'),
+    edge('pee13', 'po2', 'pi2'),
+    edge('pee14', 'po3', 'pi3'),
+    edge('pee15', 'po4', 'pi4'),
+  ],
+}
+
 export const EXAMPLE_GRAPHS: ExampleGraph[] = [
   {
     id: 'binary-tree',
@@ -275,6 +410,36 @@ export const EXAMPLE_GRAPHS: ExampleGraph[] = [
     name: 'Grafo com pesos iguais',
     description: '6 nós, todas as arestas com o mesmo peso (desempate)',
     graph: equalWeightGraph,
+  },
+  {
+    id: 'planarity-k4',
+    name: 'K4 (planar)',
+    description: '4 nós, planar, desenhado sem cruzamentos',
+    graph: planarK4,
+  },
+  {
+    id: 'planarity-cube-q3',
+    name: 'Cubo Q3 (planar)',
+    description: '8 nós, planar, desenhado sem cruzamentos',
+    graph: planarCube,
+  },
+  {
+    id: 'planarity-k5',
+    name: 'K5 (não planar)',
+    description: '5 nós, não planar (subdivisão de K5)',
+    graph: nonPlanarK5,
+  },
+  {
+    id: 'planarity-k3-3',
+    name: 'K3,3 (não planar)',
+    description: '6 nós, bipartido não planar (subdivisão de K3,3)',
+    graph: nonPlanarK33,
+  },
+  {
+    id: 'planarity-petersen',
+    name: 'Petersen (não planar)',
+    description: '10 nós, não planar; pentágono externo e estrela interna',
+    graph: nonPlanarPetersen,
   },
 ]
 

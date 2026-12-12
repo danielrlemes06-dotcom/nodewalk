@@ -172,6 +172,24 @@ function getEdgeGeometry(
   return { d: `M ${startX} ${startY} Q ${cpx} ${cpy}, ${safeEndX} ${safeEndY}`, labelX, labelY }
 }
 
+function getExtraStringList(extra: Record<string, unknown> | undefined, key: string): string[] {
+  const raw = extra?.[key]
+  if (!Array.isArray(raw)) return []
+  return raw.filter((item): item is string => typeof item === 'string')
+}
+
+function getExtraEdgeColors(
+  extra: Record<string, unknown> | undefined,
+): Record<string, string> | null {
+  const raw = extra?.edgeColors
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const colors: Record<string, string> = {}
+  for (const [edgeId, color] of Object.entries(raw as Record<string, unknown>)) {
+    if (typeof color === 'string') colors[edgeId] = color
+  }
+  return Object.keys(colors).length > 0 ? colors : null
+}
+
 function isTypingTarget(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null
   const tag = element?.tagName?.toLowerCase()
@@ -331,6 +349,14 @@ export function GraphCanvas({
       ? activeStep.structures.extra.updatedNodeId
       : null
   const sets = parseSets(activeStep?.structures?.extra)
+  const setsLabel =
+    typeof activeStep?.structures?.extra?.setsLabel === 'string'
+      ? activeStep.structures.extra.setsLabel
+      : 'conjuntos do Union-Find'
+  const customEdgeColors = getExtraEdgeColors(activeStep?.structures?.extra)
+  const branchVertices = new Set(
+    getExtraStringList(activeStep?.structures?.extra, 'branchVertices'),
+  )
   const setColorByNode = new Map<string, string>()
   if (sets) {
     sets.forEach((group, index) => {
@@ -410,6 +436,9 @@ export function GraphCanvas({
                 markerEnd = markerByState[stepEdgeState]
               }
             }
+
+            const customColor = showStepColors ? customEdgeColors?.[edge.id] : undefined
+            if (customColor) stroke = customColor
 
             const isRejected = showStepColors && stepEdgeState === 'rejected'
 
@@ -595,6 +624,17 @@ export function GraphCanvas({
                     style={{ transition: 'stroke 220ms ease' }}
                   />
                 )}
+                {branchVertices.has(node.id) && (
+                  <circle
+                    r={NODE_RADIUS + 9}
+                    fill="none"
+                    stroke="#fbbf24"
+                    strokeOpacity={0.9}
+                    strokeWidth={2}
+                    strokeDasharray="4 3"
+                    style={{ transition: 'stroke 220ms ease' }}
+                  />
+                )}
                 {isStartNode && (
                   <text
                     y={-NODE_RADIUS - 34}
@@ -613,6 +653,16 @@ export function GraphCanvas({
                     style={{ pointerEvents: 'none', userSelect: 'none' }}
                   >
                     destino
+                  </text>
+                )}
+                {branchVertices.has(node.id) && (
+                  <text
+                    y={NODE_RADIUS + 20}
+                    textAnchor="middle"
+                    className="fill-amber-300 text-[10px] font-semibold"
+                    style={{ pointerEvents: 'none', userSelect: 'none' }}
+                  >
+                    ramificação
                   </text>
                 )}
                 {hasDistance && distance !== undefined && (
@@ -724,7 +774,7 @@ export function GraphCanvas({
         </div>
         {sets && (
           <p className="mt-2 border-t border-slate-800 pt-1.5 text-[10px] text-slate-400">
-            Cores dos nós = conjuntos do Union-Find
+            Cores dos nós = {setsLabel}
           </p>
         )}
         <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-800 pt-1.5">

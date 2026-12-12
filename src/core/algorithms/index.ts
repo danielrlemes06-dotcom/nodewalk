@@ -2,6 +2,7 @@
 import { dfsAlgorithm } from './dfs'
 import { dijkstraAlgorithm } from './dijkstra'
 import { kruskalAlgorithm } from './kruskal'
+import { planarityAlgorithm } from './planarity'
 import { primAlgorithm } from './prim'
 import type { AlgorithmDefinition } from './types'
 
@@ -12,6 +13,7 @@ export const algorithms: AlgorithmDefinition[] = [
   dijkstraAlgorithm,
   primAlgorithm,
   kruskalAlgorithm,
+  planarityAlgorithm,
 ]
 
 export function getAlgorithmById(id: string): AlgorithmDefinition | undefined {

@@ -364,12 +364,195 @@ function getTreeSummary(extra: Record<string, unknown> | undefined): TreeSummary
   }
 }
 
+interface PlanarityFragment {
+  index: number
+  edgeLabels: string[]
+  contactLabels: string[]
+  admissibleFaces: number[]
+  color: string
+}
+
+interface PlanarityFace {
+  index: number
+  boundaryLabels: string[]
+}
+
+interface PlanarityVerdict {
+  planar: boolean
+  reason: string | null
+  type: string | null
+  branchLabels: string[]
+}
+
+function getStringArray(value: unknown): string[] {
+  if (!Array.isArray(value)) return []
+  return value.filter((item): item is string => typeof item === 'string')
+}
+
+function getPlanarityFragments(
+  extra: Record<string, unknown> | undefined,
+): PlanarityFragment[] | null {
+  if (!extra) return null
+  const raw = extra.fragments
+  if (!Array.isArray(raw) || raw.length === 0) return null
+
+  const fragments: PlanarityFragment[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const record = item as Record<string, unknown>
+    if (typeof record.index !== 'number') continue
+    const admissibleFaces = Array.isArray(record.admissibleFaces)
+      ? record.admissibleFaces.filter((value): value is number => typeof value === 'number')
+      : []
+    fragments.push({
+      index: record.index,
+      edgeLabels: getStringArray(record.edgeLabels),
+      contactLabels: getStringArray(record.contactLabels),
+      admissibleFaces,
+      color: typeof record.color === 'string' ? record.color : '#38bdf8',
+    })
+  }
+
+  return fragments.length > 0 ? fragments : null
+}
+
+function getPlanarityFaces(extra: Record<string, unknown> | undefined): PlanarityFace[] | null {
+  if (!extra) return null
+  const raw = extra.faces
+  if (!Array.isArray(raw) || raw.length === 0) return null
+
+  const faces: PlanarityFace[] = []
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue
+    const record = item as Record<string, unknown>
+    if (typeof record.index !== 'number') continue
+    faces.push({ index: record.index, boundaryLabels: getStringArray(record.boundaryLabels) })
+  }
+
+  return faces.length > 0 ? faces : null
+}
+
+function getPlanarityVerdict(
+  extra: Record<string, unknown> | undefined,
+): PlanarityVerdict | null {
+  if (!extra) return null
+  const verdict = extra.verdict
+  if (verdict !== 'planar' && verdict !== 'nonplanar') return null
+  return {
+    planar: verdict === 'planar',
+    reason: typeof extra.verdictReason === 'string' ? extra.verdictReason : null,
+    type:
+      extra.kuratowskiType === 'K5' || extra.kuratowskiType === 'K3,3'
+        ? extra.kuratowskiType
+        : null,
+    branchLabels: getStringArray(extra.branchLabels),
+  }
+}
+
+function FragmentListView({ fragments }: { fragments: PlanarityFragment[] }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[10px] text-slate-500">fragmentos atuais (pontes)</div>
+      <div className="flex flex-col gap-1.5">
+        {fragments.map((fragment) => (
+          <div
+            key={fragment.index}
+            className="rounded-md border px-2 py-1"
+            style={{ borderColor: `${fragment.color}66`, backgroundColor: `${fragment.color}12` }}
+          >
+            <div className="flex items-center justify-between gap-2 text-[11px]">
+              <span className="font-semibold" style={{ color: fragment.color }}>
+                Fragmento {fragment.index + 1}
+              </span>
+              <span className="shrink-0 text-slate-400">
+                faces:{' '}
+                {fragment.admissibleFaces.length > 0
+                  ? fragment.admissibleFaces.map((index) => index + 1).join(', ')
+                  : 'nenhuma'}
+              </span>
+            </div>
+            {fragment.edgeLabels.length > 0 && (
+              <p className="font-mono text-[11px] text-slate-300">
+                {fragment.edgeLabels.join(', ')}
+              </p>
+            )}
+            <p className="text-[10px] text-slate-400">
+              contatos: {fragment.contactLabels.join(', ') || '—'}
+            </p>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function FaceListView({ faces }: { faces: PlanarityFace[] }) {
+  return (
+    <div className="space-y-1.5">
+      <div className="text-[10px] text-slate-500">faces atuais</div>
+      <div className="flex flex-col gap-1">
+        {faces.map((face) => (
+          <div
+            key={face.index}
+            className="rounded-md border border-slate-700 bg-slate-800/60 px-2 py-1 text-[11px] text-slate-300"
+          >
+            <span className="font-semibold text-slate-200">Face {face.index + 1}:</span>{' '}
+            <span className="font-mono">{face.boundaryLabels.join(' → ')}</span>
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function VerdictBadge({ verdict }: { verdict: PlanarityVerdict }) {
+  const planar = verdict.planar
+  return (
+    <div
+      className={`rounded-md border px-3 py-2 ${
+        planar
+          ? 'border-emerald-500/40 bg-emerald-500/10'
+          : 'border-rose-500/40 bg-rose-500/10'
+      }`}
+    >
+      <div className="flex items-center gap-2">
+        <span
+          className={`inline-block h-2.5 w-2.5 rounded-full ${
+            planar ? 'bg-emerald-400' : 'bg-rose-400'
+          }`}
+        />
+        <p className={`text-sm font-semibold ${planar ? 'text-emerald-200' : 'text-rose-200'}`}>
+          {planar ? 'Planar' : 'Não planar'}
+        </p>
+        {!planar && verdict.type && (
+          <span className="rounded bg-rose-500/20 px-1.5 py-0.5 font-mono text-[10px] text-rose-200">
+            {verdict.type}
+          </span>
+        )}
+      </div>
+      {verdict.reason && <p className="mt-1 text-[11px] text-slate-300">{verdict.reason}</p>}
+      {verdict.branchLabels.length > 0 && (
+        <p className="mt-1 font-mono text-[10px] text-slate-400">
+          vértices de ramificação: {verdict.branchLabels.join(', ')}
+        </p>
+      )}
+    </div>
+  )
+}
+
 export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
   const levels = getNumberRecord(step?.structures?.extra, 'levels')
   const discovery = getNumberRecord(step?.structures?.extra, 'discovery')
   const finish = getNumberRecord(step?.structures?.extra, 'finish')
   const previous = getPreviousRecord(step?.structures?.extra, 'previous')
   const sets = parseSets(step?.structures?.extra)
+  const setsLabel =
+    typeof step?.structures?.extra?.setsLabel === 'string'
+      ? step.structures.extra.setsLabel
+      : 'Grupos (Union-Find)'
+  const planarityFragments = getPlanarityFragments(step?.structures?.extra)
+  const planarityFaces = getPlanarityFaces(step?.structures?.extra)
+  const planarityVerdict = getPlanarityVerdict(step?.structures?.extra)
   const treeSummary = step?.type === 'done' ? getTreeSummary(step?.structures?.extra) : null
   const treeProgress = step && step.type !== 'done' ? getTreeSummary(step.structures?.extra) : null
   const queueEntries = step?.structures?.queue
@@ -423,8 +606,14 @@ export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
               <p className="text-sm leading-relaxed text-slate-200">{step.message}</p>
             </div>
 
+            {planarityVerdict && <VerdictBadge verdict={planarityVerdict} />}
+
             <div className="space-y-3">
               <h3 className="text-xs font-semibold uppercase tracking-wide text-slate-400">Estruturas</h3>
+
+              {planarityFragments && <FragmentListView fragments={planarityFragments} />}
+
+              {planarityFaces && <FaceListView faces={planarityFaces} />}
 
               {queueEntries && (
                 <div className="space-y-1.5">
@@ -461,7 +650,7 @@ export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
 
               {sets && (
                 <div className="space-y-1.5">
-                  <p className="text-xs text-slate-300">Grupos (Union-Find)</p>
+                  <p className="text-xs text-slate-300">{setsLabel}</p>
                   <SetGroupsView groups={sets} />
                 </div>
               )}
@@ -562,6 +751,8 @@ export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
                 !levels &&
                 !dfsTimes &&
                 !sets &&
+                !planarityFragments &&
+                !planarityFaces &&
                 !treeSummary &&
                 !treeProgress && (
                   <p className="text-xs text-slate-500">Nenhuma estrutura auxiliar neste passo.</p>
