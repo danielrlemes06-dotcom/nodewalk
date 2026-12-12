@@ -52,6 +52,10 @@ export const primAlgorithm: AlgorithmDefinition = {
   name: 'Prim (árvore geradora mínima)',
   description:
     'Constrói uma árvore geradora mínima crescendo a partir de um nó, escolhendo sempre a aresta mais leve do corte.',
+  summary:
+    'Prim cresce uma única árvore a partir do nó inicial e sempre adiciona a aresta mais barata que liga a árvore a um nó de fora. É indicado para redes densas e para conectar todos os pontos com custo mínimo.',
+  complexity: 'O(E log V)',
+  pseudocode: PRIM_PSEUDOCODE,
   requires: { startNode: true, weighted: true },
   validate(graph): string[] {
     return graph.directed ? [PRIM_DIRECTED_ERROR] : []

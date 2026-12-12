@@ -35,6 +35,10 @@ export const kruskalAlgorithm: AlgorithmDefinition = {
   name: 'Kruskal (árvore geradora mínima)',
   description:
     'Constrói uma árvore geradora mínima escolhendo as arestas mais leves e usando Union-Find para evitar ciclos.',
+  summary:
+    'Kruskal ordena todas as arestas por peso e aceita cada uma que conecte componentes diferentes, usando Union-Find para detectar ciclos. Funciona bem em grafos esparsos e também produz uma floresta quando o grafo é desconexo.',
+  complexity: 'O(E log E)',
+  pseudocode: KRUSKAL_PSEUDOCODE,
   requires: { weighted: true },
   validate(graph): string[] {
     return graph.directed ? [KRUSKAL_DIRECTED_ERROR] : []

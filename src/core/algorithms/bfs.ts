@@ -25,6 +25,10 @@ export const bfsAlgorithm: AlgorithmDefinition = {
   id: 'bfs',
   name: 'Busca em Largura (BFS)',
   description: 'Explora o grafo em camadas a partir de um nó inicial, usando uma fila.',
+  summary:
+    'A BFS visita primeiro todos os vizinhos de um nó antes de avançar para a próxima camada. Use-a para encontrar caminhos com o menor número de arestas, testar alcançabilidade e explorar grafos de forma uniforme.',
+  complexity: 'O(V + E)',
+  pseudocode: BFS_PSEUDOCODE,
   requires: { startNode: true },
   run(graph, options): ReturnType<AlgorithmDefinition['run']> {
     const nodeIds = graph.nodes.map((n) => n.id)

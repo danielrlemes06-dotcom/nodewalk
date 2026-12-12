@@ -38,6 +38,10 @@ export const dijkstraAlgorithm: AlgorithmDefinition = {
   id: 'dijkstra',
   name: 'Dijkstra (caminho mínimo)',
   description: 'Encontra os caminhos de menor custo a partir de um nó inicial, usando fila de prioridade.',
+  summary:
+    'Dijkstra relaxa as arestas em ordem crescente de distância, garantindo o menor custo até cada nó quando os pesos são não negativos. Use-o em mapas, redes e qualquer grafo ponderado sem pesos negativos.',
+  complexity: 'O((V + E) log V)',
+  pseudocode: DIJKSTRA_PSEUDOCODE,
   requires: { startNode: true, weighted: true, targetNode: true },
   validate(graph): string[] {
     const hasNegativeWeight = graph.edges.some((edge) => (edge.weight ?? 1) < 0)

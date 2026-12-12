@@ -1,14 +1,165 @@
 @import 'tailwindcss';
 
+/* Paleta semântica do canvas e dos estados de nós/arestas. */
+:root {
+  color-scheme: dark;
+  --canvas-bg: #020617;
+  --grid-line: #1e293b;
+  --edge-default: #64748b;
+  --edge-queued: #38bdf8;
+  --edge-active: #f59e0b;
+  --edge-selected: #4ade80;
+  --edge-rejected: #f87171;
+  --edge-path: #a78bfa;
+  --node-default-fill: #0f172a;
+  --node-default-stroke: #64748b;
+  --node-queued-fill: #1e3a5f;
+  --node-queued-stroke: #38bdf8;
+  --node-active-fill: #78350f;
+  --node-active-stroke: #f59e0b;
+  --node-visited-fill: #164e63;
+  --node-visited-stroke: #22d3ee;
+  --node-done-fill: #14532d;
+  --node-done-stroke: #4ade80;
+  --node-selected-fill: #164e63;
+  --node-selected-stroke: #22d3ee;
+  --start-fill: #052e2b;
+  --start-stroke: #34d399;
+  --target-fill: #3b0764;
+  --target-stroke: #c084fc;
+  --branch-stroke: #fbbf24;
+  --distance-box-fill: #082f49;
+  --distance-box-pending: #0f172a;
+  --distance-box-stroke: #22d3ee;
+  --distance-box-muted: #475569;
+  --distance-flash-fill: #f59e0b;
+  --distance-flash-stroke: #fbbf24;
+  --weight-box-fill: #020617;
+  --weight-box-stroke: #334155;
+  --node-label: #f1f5f9;
+  --focus-ring: #22d3ee;
+}
+
+[data-theme='light'] {
+  color-scheme: light;
+  --canvas-bg: #f8fafc;
+  --grid-line: #dbe4ee;
+  --edge-default: #64748b;
+  --edge-queued: #0369a1;
+  --edge-active: #b45309;
+  --edge-selected: #15803d;
+  --edge-rejected: #b91c1c;
+  --edge-path: #6d28d9;
+  --node-default-fill: #f8fafc;
+  --node-default-stroke: #475569;
+  --node-queued-fill: #dbeafe;
+  --node-queued-stroke: #0369a1;
+  --node-active-fill: #fef3c7;
+  --node-active-stroke: #b45309;
+  --node-visited-fill: #cffafe;
+  --node-visited-stroke: #0e7490;
+  --node-done-fill: #dcfce7;
+  --node-done-stroke: #15803d;
+  --node-selected-fill: #cffafe;
+  --node-selected-stroke: #0e7490;
+  --start-fill: #d1fae5;
+  --start-stroke: #047857;
+  --target-fill: #fae8ff;
+  --target-stroke: #a21caf;
+  --branch-stroke: #b45309;
+  --distance-box-fill: #e0f2fe;
+  --distance-box-pending: #f1f5f9;
+  --distance-box-stroke: #0369a1;
+  --distance-box-muted: #94a3b8;
+  --distance-flash-fill: #fef3c7;
+  --distance-flash-stroke: #b45309;
+  --weight-box-fill: #ffffff;
+  --weight-box-stroke: #cbd5e1;
+  --node-label: #0f172a;
+  --focus-ring: #0891b2;
+
+  /* Inverte a escala slate para que os utilitários existentes fiquem legíveis. */
+  --color-slate-50: #0f172a;
+  --color-slate-100: #0f172a;
+  --color-slate-200: #1e293b;
+  --color-slate-300: #334155;
+  --color-slate-400: #475569;
+  --color-slate-500: #475569;
+  --color-slate-600: #64748b;
+  --color-slate-700: #cbd5e1;
+  --color-slate-800: #e2e8f0;
+  --color-slate-900: #ffffff;
+  --color-slate-950: #f8fafc;
+
+  /* Acentos mais escuros para manter contraste AA no tema claro. */
+  --color-cyan-100: #155e75;
+  --color-cyan-200: #0e7490;
+  --color-cyan-300: #0e7490;
+  --color-cyan-400: #0891b2;
+  --color-cyan-500: #06b6d4;
+  --color-sky-100: #075985;
+  --color-sky-950: #e0f2fe;
+  --color-emerald-100: #065f46;
+  --color-emerald-200: #047857;
+  --color-emerald-300: #047857;
+  --color-emerald-400: #059669;
+  --color-emerald-500: #10b981;
+  --color-emerald-950: #d1fae5;
+  --color-rose-200: #9f1239;
+  --color-rose-300: #be123c;
+  --color-rose-400: #e11d48;
+  --color-rose-500: #f43f5e;
+  --color-amber-100: #78350f;
+  --color-amber-200: #92400e;
+  --color-amber-300: #b45309;
+  --color-amber-400: #d97706;
+  --color-amber-500: #f59e0b;
+  --color-fuchsia-200: #86198f;
+  --color-fuchsia-300: #a21caf;
+  --color-fuchsia-400: #d946ef;
+  --color-fuchsia-500: #e879f9;
+  --color-fuchsia-950: #fae8ff;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background-color: var(--canvas-bg);
+}
+
 @keyframes distance-flash {
   0% {
-    fill: #f59e0b;
-    stroke: #fbbf24;
+    fill: var(--distance-flash-fill);
+    stroke: var(--distance-flash-stroke);
     stroke-width: 3px;
   }
   100% {
-    fill: #082f49;
-    stroke: #22d3ee;
+    fill: var(--distance-box-fill);
+    stroke: var(--distance-box-stroke);
     stroke-width: 1.5px;
+  }
+}
+
+.distance-flash {
+  animation: distance-flash 700ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    scroll-behavior: auto !important;
+    transition-duration: 0.01ms !important;
+  }
+
+  .distance-flash {
+    animation: none;
   }
 }

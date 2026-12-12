@@ -5,9 +5,27 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       name="description"
-      content="Nodewalk — visualizador interativo de algoritmos de grafos."
+      content="Nodewalk — visualize e aprenda algoritmos de grafos com animações passo a passo, exemplos interativos e pseudocódigo."
     />
-    <title>Nodewalk</title>
+    <meta name="theme-color" content="#020617" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>Nodewalk — algoritmos de grafos passo a passo</title>
+    <script>
+      ;(() => {
+        const key = 'nodewalk-theme'
+        let theme = null
+        try {
+          const saved = window.localStorage.getItem(key)
+          if (saved === 'light' || saved === 'dark') theme = saved
+        } catch {
+          // localStorage indisponível: usa a preferência do sistema.
+        }
+        if (!theme) {
+          theme = window.matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark'
+        }
+        document.documentElement.dataset.theme = theme
+      })()
+    </script>
   </head>
   <body>
     <div id="root"></div>

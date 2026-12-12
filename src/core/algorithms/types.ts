@@ -26,6 +26,12 @@ export interface AlgorithmDefinition {
   name: string
   /** Descrição curta (uma frase). */
   description: string
+  /** Explicação em 2 a 3 frases sobre o que o algoritmo faz e quando usar. */
+  summary: string
+  /** Complexidade assintótica em notação Big-O, exibida na aba "Sobre". */
+  complexity: string
+  /** Linhas do pseudocódigo; `AlgorithmStep.line` é 1-based e aponta para elas. */
+  pseudocode: string[]
   requires: AlgorithmRequirements
   /** Validações específicas do algoritmo (mensagens amigáveis para a UI). */
   validate?: (graph: Graph, options: AlgorithmRunOptions) => string[]

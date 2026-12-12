@@ -139,6 +139,10 @@ export const planarityAlgorithm: AlgorithmDefinition = {
   name: 'Teste de planaridade',
   description:
     'Testa planaridade bloco a bloco com DMP e, quando não planar, extrai uma subdivisão de K5 ou K3,3 (Kuratowski).',
+  summary:
+    'O teste divide o grafo em blocos biconexos e aplica verificações rápidas antes do algoritmo DMP, que tenta embutir cada fragmento em uma face. Se o grafo não for planar, a extração gulosa encontra uma subdivisão de K5 ou K3,3, certificando a resposta pelo teorema de Kuratowski.',
+  complexity: 'DMP O(m·(n + m)) por bloco; Kuratowski O(m²·(n + m))',
+  pseudocode: PLANARITY_PSEUDOCODE,
   requires: {},
   run(graph): ReturnType<AlgorithmDefinition['run']> {
     const nodeIds = graph.nodes.map((node) => node.id)

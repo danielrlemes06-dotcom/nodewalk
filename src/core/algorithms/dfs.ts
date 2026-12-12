@@ -26,6 +26,10 @@ export const dfsAlgorithm: AlgorithmDefinition = {
   id: 'dfs',
   name: 'Busca em Profundidade (DFS)',
   description: 'Explora o grafo em profundidade a partir de um nó inicial, usando uma pilha.',
+  summary:
+    'A DFS segue um caminho até o fim antes de voltar e tentar alternativas, usando uma pilha explícita. É útil para detectar ciclos, ordenar tarefas, encontrar componentes e classificar arestas.',
+  complexity: 'O(V + E)',
+  pseudocode: DFS_PSEUDOCODE,
   requires: { startNode: true },
   run(graph, options): ReturnType<AlgorithmDefinition['run']> {
     const nodeIds = graph.nodes.map((n) => n.id)

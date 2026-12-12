@@ -9,8 +9,6 @@ import { parseSets, setColorAt } from './setPalette'
 
 interface StepPanelProps {
   step: AlgorithmStep | null
-  stepIndex: number
-  totalSteps: number
 }
 
 function formatDistance(value: number): string {
@@ -540,7 +538,7 @@ function VerdictBadge({ verdict }: { verdict: PlanarityVerdict }) {
   )
 }
 
-export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
+export function StepPanel({ step }: StepPanelProps) {
   const levels = getNumberRecord(step?.structures?.extra, 'levels')
   const discovery = getNumberRecord(step?.structures?.extra, 'discovery')
   const finish = getNumberRecord(step?.structures?.extra, 'finish')
@@ -579,20 +577,10 @@ export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
   })()
 
   return (
-    <aside className="flex min-h-0 w-full flex-col border-t border-slate-800 bg-slate-950/70 lg:w-80 lg:border-t-0 lg:border-l">
-      <div className="border-b border-slate-800 px-4 py-3">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="text-sm font-semibold text-slate-100">Passo a passo</h2>
-          <span className="text-xs tabular-nums text-slate-400">
-            {stepIndex >= 0 ? stepIndex + 1 : 0}/{totalSteps}
-          </span>
-        </div>
-      </div>
-
-      <div className="min-h-0 flex-1 overflow-auto p-4">
-        {!step ? (
-          <EmptyState />
-        ) : (
+    <div className="p-4">
+      {!step ? (
+        <EmptyState />
+      ) : (
           <div className="space-y-4">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
@@ -759,8 +747,7 @@ export function StepPanel({ step, stepIndex, totalSteps }: StepPanelProps) {
                 )}
             </div>
           </div>
-        )}
-      </div>
-    </aside>
+      )}
+    </div>
   )
 }

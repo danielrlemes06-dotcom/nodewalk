@@ -6,6 +6,8 @@ import { validateAlgorithmRequirements } from '../core/algorithms'
 interface AlgorithmPickerProps {
   algorithms: AlgorithmDefinition[]
   graph: Graph
+  selectedAlgorithmId: string
+  onSelectAlgorithm: (algorithmId: string) => void
   startNodeId: string | null
   targetNodeId: string | null
   disabled?: boolean
@@ -21,6 +23,8 @@ interface AlgorithmPickerProps {
 export function AlgorithmPicker({
   algorithms,
   graph,
+  selectedAlgorithmId,
+  onSelectAlgorithm,
   startNodeId,
   targetNodeId,
   disabled = false,
@@ -32,12 +36,12 @@ export function AlgorithmPicker({
   onRun,
   onNotice,
 }: AlgorithmPickerProps) {
-  const [selectedId, setSelectedId] = useState<string>(algorithms[0]?.id ?? '')
   const [messages, setMessages] = useState<string[]>([])
 
   const selectedAlgorithm = useMemo(
-    () => algorithms.find((algorithm) => algorithm.id === selectedId) ?? algorithms[0] ?? null,
-    [algorithms, selectedId],
+    () =>
+      algorithms.find((algorithm) => algorithm.id === selectedAlgorithmId) ?? algorithms[0] ?? null,
+    [algorithms, selectedAlgorithmId],
   )
 
   const startNodeLabel = useMemo(() => {
@@ -95,7 +99,7 @@ export function AlgorithmPicker({
           <select
             value={selectedAlgorithm?.id ?? ''}
             onChange={(event) => {
-              setSelectedId(event.target.value)
+              onSelectAlgorithm(event.target.value)
               setMessages([])
             }}
             disabled={disabled || algorithms.length === 0}
