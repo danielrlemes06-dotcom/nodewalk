@@ -5,4 +5,6 @@ export type {
   AlgorithmStepType,
   EdgeVisualState,
   NodeVisualState,
+  PriorityQueueStepEntry,
+  QueueEntry,
 } from './steps'

@@ -19,6 +19,8 @@ interface GraphCanvasProps {
   readOnly: boolean
   /** Nó inicial selecionado para execução de algoritmo (destaque visual). */
   startNodeId?: string | null
+  /** Nó destino opcional (destaque visual diferente do inicial). */
+  targetNodeId?: string | null
   onSelectNode: (nodeId: string | null) => void
   onSelectEdge: (edgeId: string | null) => void
   onCreateNode: (x: number, y: number) => void
@@ -185,6 +187,7 @@ export function GraphCanvas({
   activeStep,
   readOnly,
   startNodeId = null,
+  targetNodeId = null,
   onSelectNode,
   onSelectEdge,
   onCreateNode,
@@ -320,6 +323,11 @@ export function GraphCanvas({
 
   const pendingSourceNode = pendingEdgeSourceId ? getNodeById(graph, pendingEdgeSourceId) : undefined
   const showStepColors = activeStep !== null
+  const distances = activeStep?.structures?.distances
+  const updatedNodeId =
+    typeof activeStep?.structures?.extra?.updatedNodeId === 'string'
+      ? activeStep.structures.extra.updatedNodeId
+      : null
 
   return (
     <div className="relative h-full w-full">
@@ -478,19 +486,44 @@ export function GraphCanvas({
             const isDragging = node.id === draggingNodeId
             const isPendingSource = node.id === pendingEdgeSourceId
             const isStartNode = node.id === startNodeId
+            const isTargetNode = node.id === targetNodeId
             const stepNodeState: NodeState = (activeStep?.nodeStates[node.id] as NodeState | undefined) ?? 'default'
+
+            const distance = distances?.[node.id]
+            const hasDistance =
+              distances !== undefined && Object.prototype.hasOwnProperty.call(distances, node.id)
+            const distanceText =
+              hasDistance && distance !== undefined && Number.isFinite(distance)
+                ? String(distance)
+                : '∞'
+            const isDistanceUpdated = updatedNodeId === node.id
+            const badgeWidth = Math.max(30, distanceText.length * 8 + 14)
 
             const palette = showStepColors
               ? NODE_PALETTE[stepNodeState]
               : {
-                  fill: isSelected || isPendingSource ? '#164e63' : isStartNode ? '#052e2b' : '#0f172a',
-                  stroke: isSelected || isPendingSource ? '#22d3ee' : isStartNode ? '#34d399' : '#94a3b8',
+                  fill:
+                    isSelected || isPendingSource
+                      ? '#164e63'
+                      : isTargetNode
+                        ? '#3b0764'
+                        : isStartNode
+                          ? '#052e2b'
+                          : '#0f172a',
+                  stroke:
+                    isSelected || isPendingSource
+                      ? '#22d3ee'
+                      : isTargetNode
+                        ? '#c084fc'
+                        : isStartNode
+                          ? '#34d399'
+                          : '#94a3b8',
                 }
 
             const strokeWidth =
               showStepColors && stepNodeState === 'active'
                 ? 3
-                : isSelected || isPendingSource || (!showStepColors && isStartNode)
+                : isSelected || isPendingSource || isTargetNode || (!showStepColors && isStartNode)
                   ? 3
                   : 2
 
@@ -524,15 +557,79 @@ export function GraphCanvas({
                     style={{ transition: 'stroke 220ms ease' }}
                   />
                 )}
-                {!showStepColors && isStartNode && (
+                {isTargetNode && (
+                  <circle
+                    r={NODE_RADIUS + 9}
+                    fill="none"
+                    stroke="#c084fc"
+                    strokeOpacity={0.9}
+                    strokeWidth={2}
+                    strokeDasharray="5 4"
+                    style={{ transition: 'stroke 220ms ease' }}
+                  />
+                )}
+                {isStartNode && (
                   <text
-                    y={-NODE_RADIUS - 10}
+                    y={-NODE_RADIUS - 34}
                     textAnchor="middle"
                     className="fill-emerald-300 text-[10px] font-semibold"
                     style={{ pointerEvents: 'none', userSelect: 'none' }}
                   >
                     início
                   </text>
+                )}
+                {isTargetNode && (
+                  <text
+                    y={NODE_RADIUS + 20}
+                    textAnchor="middle"
+                    className="fill-fuchsia-300 text-[10px] font-semibold"
+                    style={{ pointerEvents: 'none', userSelect: 'none' }}
+                  >
+                    destino
+                  </text>
+                )}
+                {hasDistance && distance !== undefined && (
+                  <g
+                    key={`distance-${node.id}-${distanceText}`}
+                    transform={`translate(0 ${-NODE_RADIUS - 16})`}
+                    style={{ pointerEvents: 'none', userSelect: 'none' }}
+                  >
+                    <rect
+                      x={-badgeWidth / 2}
+                      y={-10}
+                      width={badgeWidth}
+                      height={20}
+                      rx={6}
+                      fill={Number.isFinite(distance) ? '#082f49' : '#0f172a'}
+                      stroke={
+                        isDistanceUpdated
+                          ? '#f59e0b'
+                          : Number.isFinite(distance)
+                            ? '#22d3ee'
+                            : '#475569'
+                      }
+                      strokeWidth={1.5}
+                      style={
+                        isDistanceUpdated
+                          ? { animation: 'distance-flash 700ms ease-out' }
+                          : undefined
+                      }
+                    />
+                    <text
+                      y={0.5}
+                      textAnchor="middle"
+                      dominantBaseline="central"
+                      className={`text-[10px] font-semibold tabular-nums ${
+                        isDistanceUpdated
+                          ? 'fill-amber-200'
+                          : Number.isFinite(distance)
+                            ? 'fill-cyan-100'
+                            : 'fill-slate-400'
+                      }`}
+                    >
+                      {distanceText}
+                    </text>
+                  </g>
                 )}
                 <text
                   textAnchor="middle"
@@ -597,6 +694,16 @@ export function GraphCanvas({
               <span>{NODE_PALETTE[key].label}</span>
             </div>
           ))}
+        </div>
+        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-800 pt-1.5">
+          <div className="flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full border border-emerald-400 bg-emerald-950" />
+            <span>Início</span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className="inline-block h-2.5 w-2.5 rounded-full border border-fuchsia-400 bg-fuchsia-950" />
+            <span>Destino</span>
+          </div>
         </div>
         <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-800 pt-1.5">
           {(Object.keys(EDGE_PALETTE) as EdgeState[])

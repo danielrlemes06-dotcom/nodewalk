@@ -27,7 +27,8 @@ export function validateSteps(graph: Graph, steps: AlgorithmStep[]): StepValidat
       }
     }
 
-    for (const nodeId of step.structures?.queue ?? []) {
+    for (const entry of step.structures?.queue ?? []) {
+      const nodeId = typeof entry === 'string' ? entry : entry.nodeId
       if (!nodeIds.has(nodeId)) {
         errors.push(`Passo ${index}: queue referencia nó inexistente (${nodeId}).`)
       }
@@ -42,6 +43,18 @@ export function validateSteps(graph: Graph, steps: AlgorithmStep[]): StepValidat
     for (const nodeId of Object.keys(step.structures?.distances ?? {})) {
       if (!nodeIds.has(nodeId)) {
         errors.push(`Passo ${index}: distances referencia nó inexistente (${nodeId}).`)
+      }
+    }
+
+    const previous = step.structures?.extra?.previous
+    if (previous && typeof previous === 'object' && !Array.isArray(previous)) {
+      for (const [nodeId, predecessor] of Object.entries(previous as Record<string, unknown>)) {
+        if (!nodeIds.has(nodeId)) {
+          errors.push(`Passo ${index}: previous referencia nó inexistente (${nodeId}).`)
+        }
+        if (typeof predecessor === 'string' && !nodeIds.has(predecessor)) {
+          errors.push(`Passo ${index}: predecessor inexistente (${predecessor}).`)
+        }
       }
     }
   })

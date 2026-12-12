@@ -21,3 +21,5 @@ export {
 export type { HistoryState, ScreenRect, SvgViewBox } from './editor'
 export { validateSteps } from './validateSteps'
 export type { StepValidationResult } from './validateSteps'
+export { MinPriorityQueue } from './priorityQueue'
+export type { PriorityQueueEntry } from './priorityQueue'

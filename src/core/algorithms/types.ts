@@ -5,11 +5,15 @@ export interface AlgorithmRequirements {
   directed?: boolean
   weighted?: boolean
   startNode?: boolean
+  /** Quando verdadeiro, a UI permite escolher um nó destino opcional. */
+  targetNode?: boolean
 }
 
 /** Opções de execução passadas ao algoritmo. */
 export interface AlgorithmRunOptions {
   startNode?: string
+  /** Destino opcional (ex.: caminho mínimo até ele). */
+  targetNode?: string
 }
 
 /**
@@ -23,5 +27,7 @@ export interface AlgorithmDefinition {
   /** Descrição curta (uma frase). */
   description: string
   requires: AlgorithmRequirements
+  /** Validações específicas do algoritmo (mensagens amigáveis para a UI). */
+  validate?: (graph: Graph, options: AlgorithmRunOptions) => string[]
   run: (graph: Graph, options: AlgorithmRunOptions) => AlgorithmStep[]
 }

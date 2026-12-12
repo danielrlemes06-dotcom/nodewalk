@@ -62,7 +62,8 @@ function App() {
   } = usePlayer()
 
   const [startNodeId, setStartNodeId] = useState<string | null>(null)
-  const [isPickingStartNode, setIsPickingStartNode] = useState(false)
+  const [targetNodeId, setTargetNodeId] = useState<string | null>(null)
+  const [pickingNodeRole, setPickingNodeRole] = useState<'start' | 'target' | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
 
   const hasSteps = playerState.steps.length > 0
@@ -115,9 +116,22 @@ function App() {
     discardStepsIfNeeded()
     clearGraph()
     setStartNodeId(null)
-    setIsPickingStartNode(false)
+    setTargetNodeId(null)
+    setPickingNodeRole(null)
     setNotice(null)
   }, [clearGraph, discardStepsIfNeeded, isReadOnly])
+
+  // Início/destino só valem enquanto existirem no grafo atual (evita referências órfãs).
+  const validStartNodeId =
+    startNodeId && graph.nodes.some((node) => node.id === startNodeId) ? startNodeId : null
+  const validTargetNodeId =
+    targetNodeId && graph.nodes.some((node) => node.id === targetNodeId) ? targetNodeId : null
+
+  const handleEnableWeights = useCallback(() => {
+    if (isReadOnly || graph.weighted) return
+    discardStepsIfNeeded()
+    setWeighted(true)
+  }, [discardStepsIfNeeded, graph.weighted, isReadOnly, setWeighted])
 
   const handleLoadExample = useCallback(
     (example: ExampleGraph) => {
@@ -134,7 +148,8 @@ function App() {
       load([])
       reset()
       setStartNodeId(null)
-      setIsPickingStartNode(false)
+      setTargetNodeId(null)
+      setPickingNodeRole(null)
       setNotice(`Exemplo "${example.name}" carregado.`)
     },
     [graph.edges.length, graph.nodes.length, isReadOnly, load, loadGraph, reset],
@@ -143,34 +158,50 @@ function App() {
   const handleBackToEdit = useCallback(() => {
     reset()
     load([])
+    setPickingNodeRole(null)
     setNotice(null)
   }, [load, reset])
 
   const handleRunAlgorithm = useCallback(
-    (algorithm: AlgorithmDefinition, resolvedStartNodeId?: string) => {
-      const startNode = resolvedStartNodeId ?? startNodeId ?? undefined
-      if (resolvedStartNodeId && resolvedStartNodeId !== startNodeId) {
+    (
+      algorithm: AlgorithmDefinition,
+      resolvedStartNodeId?: string,
+      resolvedTargetNodeId?: string,
+    ) => {
+      const startNode = resolvedStartNodeId ?? validStartNodeId ?? undefined
+      if (resolvedStartNodeId && resolvedStartNodeId !== validStartNodeId) {
         setStartNodeId(resolvedStartNodeId)
       }
-      const steps = algorithm.run(graph, { startNode })
+      const targetNode = algorithm.requires.targetNode
+        ? (resolvedTargetNodeId ?? validTargetNodeId ?? undefined)
+        : undefined
+      if (
+        algorithm.requires.targetNode &&
+        resolvedTargetNodeId &&
+        resolvedTargetNodeId !== validTargetNodeId
+      ) {
+        setTargetNodeId(resolvedTargetNodeId)
+      }
+      const steps = algorithm.run(graph, { startNode, targetNode })
       load(steps)
       // Começa no primeiro passo para feedback imediato.
       goto(0)
     },
-    [goto, graph, load, startNodeId],
+    [goto, graph, load, validStartNodeId, validTargetNodeId],
   )
 
-  // Clique no canvas para escolher nó inicial (quando solicitado pelo picker).
+  // Clique no canvas para escolher nó inicial/destino (quando solicitado pelo picker).
   const handleSelectNode = useCallback(
     (nodeId: string | null) => {
-      if (isPickingStartNode && nodeId) {
-        setStartNodeId(nodeId)
-        setIsPickingStartNode(false)
+      if (pickingNodeRole && nodeId) {
+        if (pickingNodeRole === 'start') setStartNodeId(nodeId)
+        else setTargetNodeId(nodeId)
+        setPickingNodeRole(null)
         setNotice(null)
       }
       selectNode(nodeId)
     },
-    [isPickingStartNode, selectNode],
+    [pickingNodeRole, selectNode],
   )
 
   // Atalhos globais de teclado (desativados enquanto digita em inputs).
@@ -217,16 +248,16 @@ function App() {
           setMode('select')
           return
         }
-        if (key === 'escape' && isPickingStartNode) {
+        if (key === 'escape' && pickingNodeRole) {
           event.preventDefault()
-          setIsPickingStartNode(false)
+          setPickingNodeRole(null)
         }
       }
     }
 
     window.addEventListener('keydown', handleKeyDown)
     return () => window.removeEventListener('keydown', handleKeyDown)
-  }, [canRedo, canUndo, isPickingStartNode, isReadOnly, redo, setMode, undo])
+  }, [canRedo, canUndo, isReadOnly, pickingNodeRole, redo, setMode, undo])
 
   return (
     <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
@@ -256,10 +287,20 @@ function App() {
           <AlgorithmPicker
             algorithms={algorithms}
             graph={graph}
-            startNodeId={startNodeId}
+            startNodeId={validStartNodeId}
+            targetNodeId={validTargetNodeId}
             disabled={isReadOnly}
-            onPickStartNode={() => { setIsPickingStartNode(true); setMode('select') }}
+            onPickStartNode={() => {
+              setPickingNodeRole('start')
+              setMode('select')
+            }}
             onClearStartNode={() => setStartNodeId(null)}
+            onPickTargetNode={() => {
+              setPickingNodeRole('target')
+              setMode('select')
+            }}
+            onClearTargetNode={() => setTargetNodeId(null)}
+            onEnableWeights={handleEnableWeights}
             onRun={handleRunAlgorithm}
             onNotice={setNotice}
           />
@@ -308,7 +349,8 @@ function App() {
               pendingEdgePointer={pendingEdgePointer}
               activeStep={currentStep}
               readOnly={isReadOnly}
-              startNodeId={startNodeId}
+              startNodeId={validStartNodeId}
+              targetNodeId={validTargetNodeId}
               onSelectNode={handleSelectNode}
               onSelectEdge={selectEdge}
               onCreateNode={handleCreateNode}
@@ -326,9 +368,11 @@ function App() {
               <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-slate-800 bg-slate-950/80 px-3 py-2 text-xs text-slate-400 backdrop-blur">
                 <p>
                   <span className="text-slate-300">Dica:</span>{' '}
-                  {isPickingStartNode
+                  {pickingNodeRole === 'start'
                     ? 'clique em um nó para defini-lo como nó inicial.'
-                    : mode === 'node'
+                    : pickingNodeRole === 'target'
+                      ? 'clique em um nó para defini-lo como nó destino.'
+                      : mode === 'node'
                       ? 'clique no canvas para criar um nó.'
                       : mode === 'select'
                         ? 'arraste um nó para mover. Delete remove nó/aresta selecionada.'

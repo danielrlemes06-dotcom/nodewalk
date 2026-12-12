@@ -94,6 +94,61 @@ const cycleWithBranches: Graph = {
   ],
 }
 
+const weightedCityMap: Graph = {
+  directed: false,
+  weighted: true,
+  nodes: [
+    node('ci1', 'A', 140, 380),
+    node('ci2', 'B', 300, 200),
+    node('ci3', 'C', 470, 160),
+    node('ci4', 'D', 650, 250),
+    node('ci5', 'E', 300, 560),
+    node('ci6', 'F', 520, 520),
+    node('ci7', 'G', 760, 520),
+    node('ci8', 'H', 980, 350),
+  ],
+  edges: [
+    edge('cie1', 'ci1', 'ci2', 1),
+    edge('cie2', 'ci2', 'ci3', 1),
+    edge('cie3', 'ci3', 'ci4', 1),
+    edge('cie4', 'ci4', 'ci8', 1),
+    edge('cie5', 'ci1', 'ci8', 10),
+    edge('cie6', 'ci1', 'ci5', 4),
+    edge('cie7', 'ci5', 'ci6', 1),
+    edge('cie8', 'ci6', 'ci7', 1),
+    edge('cie9', 'ci7', 'ci8', 2),
+    edge('cie10', 'ci2', 'ci6', 5),
+    edge('cie11', 'ci3', 'ci7', 6),
+    edge('cie12', 'ci4', 'ci6', 3),
+  ],
+}
+
+const directedWeightedNetwork: Graph = {
+  directed: true,
+  weighted: true,
+  nodes: [
+    node('rw1', 'A', 140, 400),
+    node('rw2', 'B', 360, 220),
+    node('rw3', 'C', 360, 580),
+    node('rw4', 'D', 620, 250),
+    node('rw5', 'E', 820, 360),
+    node('rw6', 'F', 620, 620),
+    node('rw7', 'G', 1010, 500),
+  ],
+  edges: [
+    edge('rwe1', 'rw1', 'rw2', 4),
+    edge('rwe2', 'rw1', 'rw3', 1),
+    edge('rwe3', 'rw3', 'rw2', 2),
+    edge('rwe4', 'rw2', 'rw4', 5),
+    edge('rwe5', 'rw3', 'rw4', 8),
+    edge('rwe6', 'rw4', 'rw5', 3),
+    edge('rwe7', 'rw5', 'rw6', 1),
+    edge('rwe8', 'rw3', 'rw6', 9),
+    edge('rwe9', 'rw6', 'rw7', 2),
+    edge('rwe10', 'rw1', 'rw7', 20),
+  ],
+}
+
 const directedUnreachable: Graph = {
   directed: true,
   weighted: false,
@@ -140,6 +195,18 @@ export const EXAMPLE_GRAPHS: ExampleGraph[] = [
     name: 'Grafo direcionado com nós inalcançáveis',
     description: '7 nós, direcionado',
     graph: directedUnreachable,
+  },
+  {
+    id: 'weighted-city-map',
+    name: 'Mapa de cidades',
+    description: '8 nós, ponderado, não direcionado',
+    graph: weightedCityMap,
+  },
+  {
+    id: 'directed-weighted-network',
+    name: 'Rede direcionada ponderada',
+    description: '7 nós, direcionado e ponderado',
+    graph: directedWeightedNetwork,
   },
 ]
 

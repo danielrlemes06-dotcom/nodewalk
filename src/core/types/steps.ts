@@ -22,11 +22,23 @@ export type NodeVisualState = 'default' | 'queued' | 'active' | 'visited' | 'don
 export type EdgeVisualState = 'default' | 'active' | 'selected' | 'rejected' | 'path'
 
 /**
+ * Item de fila de prioridade exibido na UI (par nó, distância).
+ * Usado por algoritmos como Dijkstra.
+ */
+export interface PriorityQueueStepEntry {
+  nodeId: string
+  distance: number
+}
+
+/** Item de fila: id simples (BFS) ou par (nó, distância) da fila de prioridade. */
+export type QueueEntry = string | PriorityQueueStepEntry
+
+/**
  * Estruturas auxiliares expostas pelo algoritmo no momento do passo.
  * Útil para mostrar fila/pilha/distâncias na UI.
  */
 export interface AlgorithmStepStructures {
-  queue?: string[]
+  queue?: QueueEntry[]
   stack?: string[]
   distances?: Record<string, number>
   /** Espaço para dados extras específicos de um algoritmo. */

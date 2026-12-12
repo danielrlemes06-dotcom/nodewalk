@@ -7,10 +7,14 @@ interface AlgorithmPickerProps {
   algorithms: AlgorithmDefinition[]
   graph: Graph
   startNodeId: string | null
+  targetNodeId: string | null
   disabled?: boolean
   onPickStartNode: () => void
   onClearStartNode: () => void
-  onRun: (algorithm: AlgorithmDefinition, startNodeId?: string) => void
+  onPickTargetNode: () => void
+  onClearTargetNode: () => void
+  onEnableWeights?: () => void
+  onRun: (algorithm: AlgorithmDefinition, startNodeId?: string, targetNodeId?: string) => void
   onNotice?: (message: string) => void
 }
 
@@ -18,9 +22,13 @@ export function AlgorithmPicker({
   algorithms,
   graph,
   startNodeId,
+  targetNodeId,
   disabled = false,
   onPickStartNode,
   onClearStartNode,
+  onPickTargetNode,
+  onClearTargetNode,
+  onEnableWeights,
   onRun,
   onNotice,
 }: AlgorithmPickerProps) {
@@ -36,6 +44,11 @@ export function AlgorithmPicker({
     if (!startNodeId) return null
     return graph.nodes.find((node) => node.id === startNodeId)?.label ?? startNodeId
   }, [graph.nodes, startNodeId])
+
+  const targetNodeLabel = useMemo(() => {
+    if (!targetNodeId) return null
+    return graph.nodes.find((node) => node.id === targetNodeId)?.label ?? targetNodeId
+  }, [graph.nodes, targetNodeId])
 
   const handleRun = () => {
     if (!selectedAlgorithm) {
@@ -53,8 +66,14 @@ export function AlgorithmPicker({
       }
     }
 
+    // Destino é opcional e só é considerado por algoritmos que o suportam.
+    const resolvedTargetNodeId = selectedAlgorithm.requires.targetNode
+      ? (targetNodeId ?? undefined)
+      : undefined
+
     const validation = validateAlgorithmRequirements(selectedAlgorithm, graph, {
       startNode: resolvedStartNodeId,
+      targetNode: resolvedTargetNodeId,
     })
     if (!validation.ok) {
       // Não bloqueia por falta de nó inicial quando já conseguimos resolver automaticamente;
@@ -63,8 +82,10 @@ export function AlgorithmPicker({
       return
     }
     setMessages([])
-    onRun(selectedAlgorithm, resolvedStartNodeId)
+    onRun(selectedAlgorithm, resolvedStartNodeId, resolvedTargetNodeId)
   }
+
+  const needsWeights = Boolean(selectedAlgorithm?.requires.weighted && !graph.weighted)
 
   return (
     <div className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-2">
@@ -131,6 +152,34 @@ export function AlgorithmPicker({
         </div>
       )}
 
+      {selectedAlgorithm?.requires.targetNode && (
+        <div className="flex flex-wrap items-center gap-2 text-xs">
+          <span className="text-slate-400">Nó destino (opcional):</span>
+          <span className={targetNodeLabel ? 'font-medium text-fuchsia-300' : 'text-slate-400'}>
+            {targetNodeLabel ?? 'nenhum (mostra a árvore completa)'}
+          </span>
+          <button
+            type="button"
+            onClick={onPickTargetNode}
+            disabled={disabled}
+            className="rounded border border-fuchsia-500/30 bg-slate-900 px-2 py-1 text-xs text-fuchsia-200 hover:bg-fuchsia-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+            title="Clique em um nó no canvas para defini-lo como destino"
+          >
+            Escolher no canvas
+          </button>
+          {targetNodeId && (
+            <button
+              type="button"
+              onClick={onClearTargetNode}
+              disabled={disabled}
+              className="rounded border border-slate-700 bg-transparent px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+            >
+              Limpar
+            </button>
+          )}
+        </div>
+      )}
+
       {messages.length > 0 && (
         <div className="rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-amber-100">
           <p className="font-medium">Não foi possível executar:</p>
@@ -139,6 +188,20 @@ export function AlgorithmPicker({
               <li key={message}>{message}</li>
             ))}
           </ul>
+          {needsWeights && onEnableWeights && (
+            <button
+              type="button"
+              onClick={() => {
+                onEnableWeights()
+                setMessages([])
+              }}
+              disabled={disabled}
+              className="mt-2 rounded border border-cyan-500/40 bg-cyan-500/15 px-2 py-1 text-xs font-medium text-cyan-100 hover:bg-cyan-500/25 disabled:cursor-not-allowed disabled:opacity-40"
+              title="Ativar pesos neste grafo (as arestas existentes recebem peso 1)"
+            >
+              Ativar pesos
+            </button>
+          )}
         </div>
       )}
     </div>

@@ -1,1 +1,14 @@
 @import 'tailwindcss';
+
+@keyframes distance-flash {
+  0% {
+    fill: #f59e0b;
+    stroke: #fbbf24;
+    stroke-width: 3px;
+  }
+  100% {
+    fill: #082f49;
+    stroke: #22d3ee;
+    stroke-width: 1.5px;
+  }
+}

@@ -13,7 +13,7 @@ export interface AlgorithmValidationResult {
 export function validateAlgorithmRequirements(
   algorithm: AlgorithmDefinition,
   graph: Graph,
-  options: { startNode?: string },
+  options: { startNode?: string; targetNode?: string },
 ): AlgorithmValidationResult {
   const errors: string[] = []
 
@@ -35,6 +35,16 @@ export function validateAlgorithmRequirements(
     } else if (!graph.nodes.some((node) => node.id === options.startNode)) {
       errors.push('O nó inicial selecionado não existe no grafo atual.')
     }
+  }
+
+  if (algorithm.requires.targetNode && options.targetNode) {
+    if (!graph.nodes.some((node) => node.id === options.targetNode)) {
+      errors.push('O nó destino selecionado não existe no grafo atual.')
+    }
+  }
+
+  if (algorithm.validate) {
+    errors.push(...algorithm.validate(graph, options))
   }
 
   return { ok: errors.length === 0, errors }
