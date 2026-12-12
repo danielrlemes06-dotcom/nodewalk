@@ -1,13 +1,16 @@
-import type { EditorMode } from '../hooks/useGraphEditor'
+﻿import type { EditorMode } from '../hooks/useGraphEditor'
+import type { ExampleGraph } from '../data/examples'
 
 interface ToolbarProps {
   mode: EditorMode
   directed: boolean
   weighted: boolean
+  examples: ExampleGraph[]
   onModeChange: (mode: EditorMode) => void
   onToggleDirected: () => void
   onToggleWeighted: () => void
   onClearGraph: () => void
+  onLoadExample: (example: ExampleGraph) => void
 }
 
 const MODE_OPTIONS: Array<{ value: EditorMode; label: string; title: string }> = [
@@ -20,10 +23,12 @@ export function Toolbar({
   mode,
   directed,
   weighted,
+  examples,
   onModeChange,
   onToggleDirected,
   onToggleWeighted,
   onClearGraph,
+  onLoadExample,
 }: ToolbarProps) {
   const handleClear = () => {
     const confirmed = window.confirm('Limpar todo o grafo? Esta ação não pode ser desfeita.')
@@ -58,6 +63,28 @@ export function Toolbar({
       </div>
 
       <div className="h-6 w-px bg-slate-800" aria-hidden="true" />
+
+      <label className="flex items-center gap-2 text-sm text-slate-300">
+        <span className="sr-only">Exemplos</span>
+        <select
+          defaultValue=""
+          onChange={(event) => {
+            const id = event.target.value
+            const example = examples.find((item) => item.id === id)
+            event.target.value = ''
+            if (example) onLoadExample(example)
+          }}
+          className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-200 outline-none focus:border-cyan-500"
+          title="Carregar um grafo de exemplo"
+        >
+          <option value="">Exemplos...</option>
+          {examples.map((example) => (
+            <option key={example.id} value={example.id}>
+              {example.name}
+            </option>
+          ))}
+        </select>
+      </label>
 
       <button
         type="button"

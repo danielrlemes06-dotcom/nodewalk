@@ -1,8 +1,9 @@
-﻿import { demoWalkAlgorithm } from './demoWalk'
+﻿import { bfsAlgorithm } from './bfs'
+import { dfsAlgorithm } from './dfs'
 import type { AlgorithmDefinition } from './types'
 
 /** Lista de algoritmos disponíveis na interface. */
-export const algorithms: AlgorithmDefinition[] = [demoWalkAlgorithm]
+export const algorithms: AlgorithmDefinition[] = [bfsAlgorithm, dfsAlgorithm]
 
 export function getAlgorithmById(id: string): AlgorithmDefinition | undefined {
   return algorithms.find((algorithm) => algorithm.id === id)

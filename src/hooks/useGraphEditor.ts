@@ -69,6 +69,7 @@ export interface UseGraphEditor {
   setDirected: (directed: boolean) => void
   setWeighted: (weighted: boolean) => void
   clearGraph: () => void
+  loadGraph: (graph: Graph) => void
   undo: () => void
   redo: () => void
 }
@@ -314,6 +315,18 @@ export function useGraphEditor(initialGraph?: Graph): UseGraphEditor {
     setDraggingNodeId(null)
   }, [commitGraph])
 
+  const loadGraph = useCallback((nextGraph: Graph) => {
+    // Carrega um grafo pronto e reinicia histórico/interações.
+    dragRef.current = null
+    setHistory(createHistory(nextGraph))
+    setModeState('select')
+    setSelectedNodeId(null)
+    setSelectedEdgeId(null)
+    setDraggingNodeId(null)
+    setPendingEdgeSourceId(null)
+    setPendingEdgePointer(null)
+  }, [])
+
   const undo = useCallback(() => {
     dragRef.current = null
     setDraggingNodeId(null)
@@ -357,6 +370,7 @@ export function useGraphEditor(initialGraph?: Graph): UseGraphEditor {
       setDirected,
       setWeighted,
       clearGraph,
+      loadGraph,
       undo,
       redo,
     }),
@@ -386,8 +400,12 @@ export function useGraphEditor(initialGraph?: Graph): UseGraphEditor {
       setDirected,
       setWeighted,
       clearGraph,
+      loadGraph,
       undo,
       redo,
     ],
   )
 }
+
+
+

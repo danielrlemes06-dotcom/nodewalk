@@ -7,7 +7,9 @@ import { AlgorithmPicker } from './components/AlgorithmPicker'
 import { useGraphEditor } from './hooks/useGraphEditor'
 import { usePlayer } from './hooks/usePlayer'
 import { algorithms } from './core/algorithms'
+import { EXAMPLE_GRAPHS } from './data/examples'
 import type { AlgorithmDefinition } from './core/algorithms'
+import type { ExampleGraph } from './data/examples'
 
 function isTypingTarget(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null
@@ -41,6 +43,7 @@ function App() {
     setDirected,
     setWeighted,
     clearGraph,
+    loadGraph,
     undo,
     redo,
   } = useGraphEditor()
@@ -60,6 +63,7 @@ function App() {
 
   const [startNodeId, setStartNodeId] = useState<string | null>(null)
   const [isPickingStartNode, setIsPickingStartNode] = useState(false)
+  const [notice, setNotice] = useState<string | null>(null)
 
   const hasSteps = playerState.steps.length > 0
   const isAnimating = playerState.status === 'playing' || playerState.index > -1
@@ -112,16 +116,43 @@ function App() {
     clearGraph()
     setStartNodeId(null)
     setIsPickingStartNode(false)
+    setNotice(null)
   }, [clearGraph, discardStepsIfNeeded, isReadOnly])
+
+  const handleLoadExample = useCallback(
+    (example: ExampleGraph) => {
+      if (isReadOnly) return
+      const hasContent = graph.nodes.length > 0 || graph.edges.length > 0
+      if (hasContent) {
+        const confirmed = window.confirm(
+          `Carregar o exemplo "${example.name}"? O grafo atual será substituído.`,
+        )
+        if (!confirmed) return
+      }
+
+      loadGraph(example.graph)
+      load([])
+      reset()
+      setStartNodeId(null)
+      setIsPickingStartNode(false)
+      setNotice(`Exemplo "${example.name}" carregado.`)
+    },
+    [graph.edges.length, graph.nodes.length, isReadOnly, load, loadGraph, reset],
+  )
 
   const handleBackToEdit = useCallback(() => {
     reset()
     load([])
+    setNotice(null)
   }, [load, reset])
 
   const handleRunAlgorithm = useCallback(
-    (algorithm: AlgorithmDefinition) => {
-      const steps = algorithm.run(graph, { startNode: startNodeId ?? undefined })
+    (algorithm: AlgorithmDefinition, resolvedStartNodeId?: string) => {
+      const startNode = resolvedStartNodeId ?? startNodeId ?? undefined
+      if (resolvedStartNodeId && resolvedStartNodeId !== startNodeId) {
+        setStartNodeId(resolvedStartNodeId)
+      }
+      const steps = algorithm.run(graph, { startNode })
       load(steps)
       // Começa no primeiro passo para feedback imediato.
       goto(0)
@@ -135,6 +166,7 @@ function App() {
       if (isPickingStartNode && nodeId) {
         setStartNodeId(nodeId)
         setIsPickingStartNode(false)
+        setNotice(null)
       }
       selectNode(nodeId)
     },
@@ -212,10 +244,12 @@ function App() {
               mode={mode}
               directed={graph.directed}
               weighted={graph.weighted}
+              examples={EXAMPLE_GRAPHS}
               onModeChange={setMode}
               onToggleDirected={handleSetDirected}
               onToggleWeighted={handleSetWeighted}
               onClearGraph={handleClearGraph}
+              onLoadExample={handleLoadExample}
             />
           </div>
 
@@ -227,9 +261,23 @@ function App() {
             onPickStartNode={() => { setIsPickingStartNode(true); setMode('select') }}
             onClearStartNode={() => setStartNodeId(null)}
             onRun={handleRunAlgorithm}
+            onNotice={setNotice}
           />
         </div>
       </header>
+
+      {notice && !isReadOnly && (
+        <div className="flex items-center justify-between gap-3 border-b border-cyan-500/20 bg-cyan-500/10 px-4 py-2 text-sm text-cyan-100">
+          <p>{notice}</p>
+          <button
+            type="button"
+            onClick={() => setNotice(null)}
+            className="shrink-0 rounded border border-cyan-400/30 px-2 py-0.5 text-xs text-cyan-100 hover:bg-cyan-400/10"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
 
       {isReadOnly && (
         <div className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-100">
@@ -315,4 +363,3 @@ function App() {
 }
 
 export default App
-

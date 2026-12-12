@@ -10,7 +10,8 @@ interface AlgorithmPickerProps {
   disabled?: boolean
   onPickStartNode: () => void
   onClearStartNode: () => void
-  onRun: (algorithm: AlgorithmDefinition) => void
+  onRun: (algorithm: AlgorithmDefinition, startNodeId?: string) => void
+  onNotice?: (message: string) => void
 }
 
 export function AlgorithmPicker({
@@ -21,6 +22,7 @@ export function AlgorithmPicker({
   onPickStartNode,
   onClearStartNode,
   onRun,
+  onNotice,
 }: AlgorithmPickerProps) {
   const [selectedId, setSelectedId] = useState<string>(algorithms[0]?.id ?? '')
   const [messages, setMessages] = useState<string[]>([])
@@ -40,15 +42,28 @@ export function AlgorithmPicker({
       setMessages(['Nenhum algoritmo disponível.'])
       return
     }
+
+    // Se o algoritmo exige nó inicial e o usuário não escolheu, usa o primeiro nó.
+    let resolvedStartNodeId = startNodeId ?? undefined
+    if (selectedAlgorithm.requires.startNode && !resolvedStartNodeId) {
+      const firstNode = graph.nodes[0]
+      if (firstNode) {
+        resolvedStartNodeId = firstNode.id
+        onNotice?.(`Nó inicial não escolhido. Usando ${firstNode.label} automaticamente.`)
+      }
+    }
+
     const validation = validateAlgorithmRequirements(selectedAlgorithm, graph, {
-      startNode: startNodeId ?? undefined,
+      startNode: resolvedStartNodeId,
     })
     if (!validation.ok) {
+      // Não bloqueia por falta de nó inicial quando já conseguimos resolver automaticamente;
+      // mantém validação para outros casos (grafo vazio, tipo de grafo etc.).
       setMessages(validation.errors)
       return
     }
     setMessages([])
-    onRun(selectedAlgorithm)
+    onRun(selectedAlgorithm, resolvedStartNodeId)
   }
 
   return (
@@ -92,7 +107,7 @@ export function AlgorithmPicker({
         <div className="flex flex-wrap items-center gap-2 text-xs">
           <span className="text-slate-400">Nó inicial:</span>
           <span className={startNodeLabel ? 'font-medium text-cyan-300' : 'text-amber-300'}>
-            {startNodeLabel ?? 'nenhum selecionado'}
+            {startNodeLabel ?? 'nenhum selecionado (usará o primeiro nó)'}
           </span>
           <button
             type="button"
