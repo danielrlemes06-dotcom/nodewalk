@@ -1,6 +1,16 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react'
+﻿import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { AlgorithmStep, Graph, GraphEdge, GraphNode } from '../core/types'
-import { screenToSvgPoint } from '../core/utils'
+import {
+  DEFAULT_VIEWPORT,
+  clampViewportScale,
+  fitViewportToBounds,
+  getNodesBounds,
+  screenToGraphPoint,
+  screenToSvgPoint,
+  zoomViewportAt,
+} from '../core/utils'
+import type { Viewport, ViewportPoint } from '../core/utils'
 import type { EditorMode, SvgPoint } from '../hooks/useGraphEditor'
 import { parseSets, setColorAt } from './setPalette'
 
@@ -35,7 +45,22 @@ interface GraphCanvasProps {
   onSetEdgeWeight: (edgeId: string, weight: number) => void
 }
 
+export type PngExportResult = { ok: true } | { ok: false; error: string }
+
+export interface GraphCanvasHandle {
+  fitToGraph: () => void
+  zoomIn: () => void
+  zoomOut: () => void
+  exportPng: () => Promise<PngExportResult>
+}
+
 const NODE_RADIUS = 24
+const SVG_WIDTH = 1200
+const SVG_HEIGHT = 800
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg'
+const PNG_FILENAME = 'nodewalk-grafo.png'
+const ZOOM_STEP = 1.25
+const PNG_MAX_SIDE = 1600
 
 const NODE_PALETTE: Record<NodeState, { fill: string; stroke: string; label: string }> = {
   default: { fill: 'var(--node-default-fill)', stroke: 'var(--node-default-stroke)', label: 'Padrão' },
@@ -196,36 +221,122 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return tag === 'input' || tag === 'textarea' || Boolean(element?.isContentEditable)
 }
 
-export function GraphCanvas({
-  graph,
-  mode,
-  selectedNodeId,
-  selectedEdgeId,
-  draggingNodeId,
-  pendingEdgeSourceId,
-  pendingEdgePointer,
-  activeStep,
-  readOnly,
-  startNodeId = null,
-  targetNodeId = null,
-  onSelectNode,
-  onSelectEdge,
-  onCreateNode,
-  onStartDragNode,
-  onMoveDragNode,
-  onStopDragNode,
-  onDeleteSelected,
-  onNodeClickInEdgeMode,
-  onUpdatePendingEdgePointer,
-  onCancelPendingEdge,
-  onSetEdgeWeight,
-}: GraphCanvasProps) {
+function getCanvasBackgroundColor(): string {
+  const value = window
+    .getComputedStyle(document.documentElement)
+    .getPropertyValue('--canvas-bg')
+    .trim()
+  if (value) return value
+  return document.documentElement.dataset.theme === 'light' ? '#f8fafc' : '#020617'
+}
+
+/**
+ * Resolve variáveis CSS e fontes para dentro do SVG clonado.
+ * Sem isso, o SVG serializado não teria acesso ao CSS da página ao virar PNG.
+ */
+function inlineSvgStylesForExport(source: SVGSVGElement, clone: SVGSVGElement): void {
+  const sourceElements: Element[] = [source, ...Array.from(source.querySelectorAll('*'))]
+  const cloneElements: Element[] = [clone, ...Array.from(clone.querySelectorAll('*'))]
+  const colorProperties = ['fill', 'stroke', 'color', 'stop-color', 'flood-color'] as const
+
+  sourceElements.forEach((sourceElement, index) => {
+    const cloneElement = cloneElements[index] as SVGElement | undefined
+    if (!cloneElement) return
+
+    const inlineStyle = sourceElement.getAttribute('style')
+    if (inlineStyle?.includes('var(')) {
+      const computed = window.getComputedStyle(sourceElement)
+      for (const property of colorProperties) {
+        const value = computed.getPropertyValue(property)
+        if (value && !value.includes('var(')) {
+          cloneElement.style.setProperty(property, value)
+        }
+      }
+    }
+
+    if (sourceElement.tagName.toLowerCase() === 'text') {
+      const computed = window.getComputedStyle(sourceElement)
+      cloneElement.style.setProperty('font-size', computed.fontSize)
+      cloneElement.style.setProperty('font-family', computed.fontFamily)
+      cloneElement.style.setProperty('font-weight', computed.fontWeight)
+      cloneElement.style.setProperty('letter-spacing', computed.letterSpacing)
+    }
+  })
+}
+
+function loadImage(url: string): Promise<HTMLImageElement> {
+  return new Promise((resolve, reject) => {
+    const image = new Image()
+    image.onload = () => resolve(image)
+    image.onerror = () => reject(new Error('Falha ao carregar o SVG para exportação.'))
+    image.src = url
+  })
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob)
+  const anchor = document.createElement('a')
+  anchor.href = url
+  anchor.download = filename
+  document.body.appendChild(anchor)
+  anchor.click()
+  anchor.remove()
+  URL.revokeObjectURL(url)
+}
+
+export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(function GraphCanvas(
+  {
+    graph,
+    mode,
+    selectedNodeId,
+    selectedEdgeId,
+    draggingNodeId,
+    pendingEdgeSourceId,
+    pendingEdgePointer,
+    activeStep,
+    readOnly,
+    startNodeId = null,
+    targetNodeId = null,
+    onSelectNode,
+    onSelectEdge,
+    onCreateNode,
+    onStartDragNode,
+    onMoveDragNode,
+    onStopDragNode,
+    onDeleteSelected,
+    onNodeClickInEdgeMode,
+    onUpdatePendingEdgePointer,
+    onCancelPendingEdge,
+    onSetEdgeWeight,
+  },
+  ref,
+) {
   const svgRef = useRef<SVGSVGElement | null>(null)
   const activePointerIdRef = useRef<number | null>(null)
   const [editingEdgeId, setEditingEdgeId] = useState<string | null>(null)
   const [editingWeightValue, setEditingWeightValue] = useState('')
   // Evita exibir editor de peso caso o canvas entre em modo somente leitura.
   const effectiveEditingEdgeId = readOnly ? null : editingEdgeId
+
+  const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT)
+  const viewportRef = useRef<Viewport>(DEFAULT_VIEWPORT)
+  const panRef = useRef<{
+    pointerId: number
+    start: ViewportPoint
+    startViewport: Viewport
+    moved: boolean
+  } | null>(null)
+  const pointerPointsRef = useRef<Map<number, ViewportPoint>>(new Map())
+  const pinchRef = useRef<{
+    pointerIds: [number, number]
+    startDistance: number
+    initialViewport: Viewport
+    graphAnchor: ViewportPoint
+  } | null>(null)
+
+  useEffect(() => {
+    viewportRef.current = viewport
+  }, [viewport])
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -257,25 +368,106 @@ export function GraphCanvas({
     activePointerIdRef.current = null
   }, [readOnly])
 
+  // Zoom pela roda do mouse/trackpad, centrado no cursor.
+  useEffect(() => {
+    const svg = svgRef.current
+    if (!svg) return
+
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault()
+      const anchor = clientPointToSvg(svg, event.clientX, event.clientY)
+      // Normaliza os modos de delta (linhas/páginas) usados por alguns navegadores.
+      const delta =
+        event.deltaMode === 1
+          ? event.deltaY * 16
+          : event.deltaMode === 2
+            ? event.deltaY * 400
+            : event.deltaY
+      const factor = Math.exp(-delta * 0.0015)
+      setViewport((current) => zoomViewportAt(current, anchor, factor))
+    }
+
+    svg.addEventListener('wheel', handleWheel, { passive: false })
+    return () => svg.removeEventListener('wheel', handleWheel)
+  }, [])
+
   const getSvgPoint = useCallback((clientX: number, clientY: number) => {
     const svg = svgRef.current
     if (!svg) return null
     return clientPointToSvg(svg, clientX, clientY)
   }, [])
 
-  const handleSvgPointerDown = (event: React.PointerEvent<SVGSVGElement>) => {
-    if (event.target !== event.currentTarget) return
-    const point = getSvgPoint(event.clientX, event.clientY)
-    if (!point) return
+  const getGraphPoint = useCallback((clientX: number, clientY: number) => {
+    const svgPoint = getSvgPoint(clientX, clientY)
+    if (!svgPoint) return null
+    return screenToGraphPoint(svgPoint, viewportRef.current)
+  }, [getSvgPoint])
 
-    if (readOnly) {
-      onSelectNode(null)
-      onSelectEdge(null)
+  const startPinchIfNeeded = useCallback(
+    (svg: SVGSVGElement) => {
+      const entries = [...pointerPointsRef.current.entries()]
+      if (entries.length !== 2) return
+      const [first, second] = entries
+      if (!first || !second) return
+
+      const [firstId, firstPoint] = first
+      const [secondId, secondPoint] = second
+      const startDistance = Math.hypot(
+        secondPoint.x - firstPoint.x,
+        secondPoint.y - firstPoint.y,
+      )
+      if (startDistance < 1) return
+
+      const midpoint = {
+        x: (firstPoint.x + secondPoint.x) / 2,
+        y: (firstPoint.y + secondPoint.y) / 2,
+      }
+      const midpointSvg = clientPointToSvg(svg, midpoint.x, midpoint.y)
+      const initialViewport = viewportRef.current
+
+      pinchRef.current = {
+        pointerIds: [firstId, secondId],
+        startDistance,
+        initialViewport,
+        graphAnchor: screenToGraphPoint(midpointSvg, initialViewport),
+      }
+      panRef.current = null
+      activePointerIdRef.current = null
+      onStopDragNode()
+    },
+    [onStopDragNode],
+  )
+
+  const handlePointerDownCapture = (event: ReactPointerEvent<SVGSVGElement>) => {
+    pointerPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    if (pointerPointsRef.current.size === 2) {
+      startPinchIfNeeded(event.currentTarget)
+    }
+  }
+
+  const handleSvgPointerDown = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.target !== event.currentTarget) return
+    if (pointerPointsRef.current.size > 1) return
+
+    const svgPoint = getSvgPoint(event.clientX, event.clientY)
+    if (!svgPoint) return
+
+    // No modo Selecionar (e no modo visualização), o fundo arrasta a visão.
+    if (readOnly || mode === 'select') {
+      panRef.current = {
+        pointerId: event.pointerId,
+        start: svgPoint,
+        startViewport: viewportRef.current,
+        moved: false,
+      }
+      event.currentTarget.setPointerCapture(event.pointerId)
       return
     }
 
+    const graphPoint = screenToGraphPoint(svgPoint, viewportRef.current)
+
     if (mode === 'node') {
-      onCreateNode(point.x, point.y)
+      onCreateNode(graphPoint.x, graphPoint.y)
       return
     }
 
@@ -288,11 +480,12 @@ export function GraphCanvas({
     onSelectEdge(null)
   }
 
-  const handleNodePointerDown = (event: React.PointerEvent<SVGGElement>, nodeId: string) => {
+  const handleNodePointerDown = (event: ReactPointerEvent<SVGGElement>, nodeId: string) => {
     event.stopPropagation()
+    if (pointerPointsRef.current.size > 1) return
     if (readOnly) return
 
-    const point = getSvgPoint(event.clientX, event.clientY)
+    const point = getGraphPoint(event.clientX, event.clientY)
     if (!point) return
 
     if (mode === 'edge') {
@@ -307,22 +500,94 @@ export function GraphCanvas({
     event.currentTarget.setPointerCapture(event.pointerId)
   }
 
-  const handlePointerMove = (event: React.PointerEvent<SVGSVGElement>) => {
-    const point = getSvgPoint(event.clientX, event.clientY)
-    if (!point) return
+  const handlePointerMove = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (pointerPointsRef.current.has(event.pointerId)) {
+      pointerPointsRef.current.set(event.pointerId, { x: event.clientX, y: event.clientY })
+    }
+
+    const pinch = pinchRef.current
+    if (pinch) {
+      const firstPoint = pointerPointsRef.current.get(pinch.pointerIds[0])
+      const secondPoint = pointerPointsRef.current.get(pinch.pointerIds[1])
+      const svg = svgRef.current
+      if (firstPoint && secondPoint && svg) {
+        const distance = Math.hypot(
+          secondPoint.x - firstPoint.x,
+          secondPoint.y - firstPoint.y,
+        )
+        const midpoint = {
+          x: (firstPoint.x + secondPoint.x) / 2,
+          y: (firstPoint.y + secondPoint.y) / 2,
+        }
+        const midpointSvg = clientPointToSvg(svg, midpoint.x, midpoint.y)
+        const nextScale = clampViewportScale(
+          pinch.initialViewport.scale * (distance / pinch.startDistance),
+        )
+        setViewport({
+          scale: nextScale,
+          tx: midpointSvg.x - pinch.graphAnchor.x * nextScale,
+          ty: midpointSvg.y - pinch.graphAnchor.y * nextScale,
+        })
+        return
+      }
+    }
+
+    const pan = panRef.current
+    if (pan && pan.pointerId === event.pointerId) {
+      const current = getSvgPoint(event.clientX, event.clientY)
+      if (!current) return
+      const dx = current.x - pan.start.x
+      const dy = current.y - pan.start.y
+      if (Math.abs(dx) > 1 || Math.abs(dy) > 1) pan.moved = true
+      setViewport({
+        ...pan.startViewport,
+        tx: pan.startViewport.tx + dx,
+        ty: pan.startViewport.ty + dy,
+      })
+      return
+    }
 
     if (!readOnly && mode === 'edge' && pendingEdgeSourceId) {
-      onUpdatePendingEdgePointer(point)
+      const graphPoint = getGraphPoint(event.clientX, event.clientY)
+      if (graphPoint) onUpdatePendingEdgePointer(graphPoint)
     }
 
     if (activePointerIdRef.current !== event.pointerId || !draggingNodeId || readOnly) return
-    onMoveDragNode(point.x, point.y)
+    const graphPoint = getGraphPoint(event.clientX, event.clientY)
+    if (graphPoint) onMoveDragNode(graphPoint.x, graphPoint.y)
   }
 
-  const finishPointerInteraction = (event: React.PointerEvent<SVGSVGElement>) => {
+  const finishPointerInteraction = (event: ReactPointerEvent<SVGSVGElement>) => {
+    pointerPointsRef.current.delete(event.pointerId)
+
+    const pinch = pinchRef.current
+    if (
+      pinch &&
+      (pinch.pointerIds[0] === event.pointerId || pinch.pointerIds[1] === event.pointerId)
+    ) {
+      pinchRef.current = null
+    }
+
+    const pan = panRef.current
+    if (pan && pan.pointerId === event.pointerId) {
+      panRef.current = null
+      if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+        event.currentTarget.releasePointerCapture(event.pointerId)
+      }
+      if (!pan.moved && !readOnly) {
+        onSelectNode(null)
+        onSelectEdge(null)
+      }
+    }
+
     if (activePointerIdRef.current !== event.pointerId) return
     activePointerIdRef.current = null
     onStopDragNode()
+  }
+
+  const handlePointerLeave = (event: ReactPointerEvent<SVGSVGElement>) => {
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) return
+    finishPointerInteraction(event)
   }
 
   const commitEdgeWeight = () => {
@@ -340,6 +605,101 @@ export function GraphCanvas({
     onSetEdgeWeight(effectiveEditingEdgeId, parsed)
     setEditingEdgeId(null)
   }
+
+  const zoomBy = useCallback((factor: number) => {
+    setViewport((current) =>
+      zoomViewportAt(current, { x: SVG_WIDTH / 2, y: SVG_HEIGHT / 2 }, factor),
+    )
+  }, [])
+
+  const fitToGraph = useCallback(() => {
+    const bounds = getNodesBounds(graph.nodes, NODE_RADIUS + 20)
+    setViewport(
+      bounds
+        ? fitViewportToBounds(bounds, { width: SVG_WIDTH, height: SVG_HEIGHT }, 24)
+        : DEFAULT_VIEWPORT,
+    )
+  }, [graph.nodes])
+
+  const exportPng = useCallback(async (): Promise<PngExportResult> => {
+    const svg = svgRef.current
+    if (!svg) return { ok: false, error: 'O canvas ainda não está pronto para exportar.' }
+    if (graph.nodes.length === 0) {
+      return { ok: false, error: 'Adicione pelo menos um nó para exportar a imagem.' }
+    }
+
+    const bounds = getNodesBounds(graph.nodes, NODE_RADIUS + 80)
+    if (!bounds) return { ok: false, error: 'Não foi possível calcular a área do grafo.' }
+
+    const contentWidth = Math.max(1, bounds.maxX - bounds.minX)
+    const contentHeight = Math.max(1, bounds.maxY - bounds.minY)
+    // Escala uniforme (preserva a proporção) com limite de ampliação para grafos pequenos.
+    const exportScale = Math.min(
+      PNG_MAX_SIDE / contentWidth,
+      PNG_MAX_SIDE / contentHeight,
+      3,
+    )
+    const width = Math.max(1, Math.round(contentWidth * exportScale))
+    const height = Math.max(1, Math.round(contentHeight * exportScale))
+
+    const clone = svg.cloneNode(true) as SVGSVGElement
+    clone.setAttribute('xmlns', SVG_NAMESPACE)
+    clone.setAttribute('width', String(width))
+    clone.setAttribute('height', String(height))
+    clone.setAttribute(
+      'viewBox',
+      `${bounds.minX} ${bounds.minY} ${contentWidth} ${contentHeight}`,
+    )
+
+    inlineSvgStylesForExport(svg, clone)
+    clone.style.backgroundColor = 'transparent'
+
+    clone.querySelectorAll('[data-export-ignore]').forEach((element) => element.remove())
+    clone.querySelector('[data-graph-content]')?.removeAttribute('transform')
+
+    const background = document.createElementNS(SVG_NAMESPACE, 'rect')
+    background.setAttribute('x', String(bounds.minX))
+    background.setAttribute('y', String(bounds.minY))
+    background.setAttribute('width', String(contentWidth))
+    background.setAttribute('height', String(contentHeight))
+    background.setAttribute('fill', getCanvasBackgroundColor())
+    clone.insertBefore(background, clone.firstChild)
+
+    const serialized = new XMLSerializer().serializeToString(clone)
+    const svgBlob = new Blob([serialized], { type: 'image/svg+xml;charset=utf-8' })
+    const svgUrl = URL.createObjectURL(svgBlob)
+
+    try {
+      const image = await loadImage(svgUrl)
+      const canvas = document.createElement('canvas')
+      canvas.width = width
+      canvas.height = height
+      const context = canvas.getContext('2d')
+      if (!context) throw new Error('Canvas 2D indisponível.')
+      context.drawImage(image, 0, 0, width, height)
+      const pngBlob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob(resolve, 'image/png'),
+      )
+      if (!pngBlob) throw new Error('Falha ao gerar PNG.')
+      downloadBlob(pngBlob, PNG_FILENAME)
+      return { ok: true }
+    } catch {
+      return { ok: false, error: 'Não foi possível gerar a imagem PNG. Tente novamente.' }
+    } finally {
+      URL.revokeObjectURL(svgUrl)
+    }
+  }, [graph.nodes])
+
+  useImperativeHandle(
+    ref,
+    () => ({
+      fitToGraph,
+      zoomIn: () => zoomBy(ZOOM_STEP),
+      zoomOut: () => zoomBy(1 / ZOOM_STEP),
+      exportPng,
+    }),
+    [exportPng, fitToGraph, zoomBy],
+  )
 
   const pendingSourceNode = pendingEdgeSourceId ? getNodeById(graph, pendingEdgeSourceId) : undefined
   const showStepColors = activeStep !== null
@@ -365,20 +725,23 @@ export function GraphCanvas({
     })
   }
 
+  const cursor = readOnly || mode === 'select' ? 'grab' : mode === 'node' ? 'crosshair' : 'default'
+
   return (
-    <div className="relative h-full w-full">
+    <div className="relative h-full w-full overflow-hidden">
       <svg
         ref={svgRef}
         className="h-full w-full touch-none select-none"
-        style={{ backgroundColor: 'var(--canvas-bg)' }}
-        viewBox="0 0 1200 800"
+        style={{ backgroundColor: 'var(--canvas-bg)', cursor }}
+        viewBox={`0 0 ${SVG_WIDTH} ${SVG_HEIGHT}`}
         role="img"
         aria-label="Editor de grafo"
+        onPointerDownCapture={handlePointerDownCapture}
         onPointerDown={handleSvgPointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={finishPointerInteraction}
         onPointerCancel={finishPointerInteraction}
-        onPointerLeave={finishPointerInteraction}
+        onPointerLeave={handlePointerLeave}
       >
         <defs>
           <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
@@ -412,367 +775,386 @@ export function GraphCanvas({
           </marker>
         </defs>
 
-        <rect x="0" y="0" width="1200" height="800" fill="url(#grid)" />
+        <g
+          data-graph-content
+          transform={`translate(${viewport.tx} ${viewport.ty}) scale(${viewport.scale})`}
+        >
+          <rect
+            data-export-ignore
+            x="0"
+            y="0"
+            width={SVG_WIDTH}
+            height={SVG_HEIGHT}
+            fill="url(#grid)"
+            pointerEvents="none"
+          />
 
-        <g aria-label="Arestas">
-          {graph.edges.map((edge) => {
-            const geometry = getEdgeGeometry(graph, edge)
-            if (!geometry) return null
-            const isSelected = edge.id === selectedEdgeId
-            const stepEdgeState: EdgeState = (activeStep?.edgeStates[edge.id] as EdgeState | undefined) ?? 'default'
+          <g aria-label="Arestas">
+            {graph.edges.map((edge) => {
+              const geometry = getEdgeGeometry(graph, edge)
+              if (!geometry) return null
+              const isSelected = edge.id === selectedEdgeId
+              const stepEdgeState: EdgeState = (activeStep?.edgeStates[edge.id] as EdgeState | undefined) ?? 'default'
 
-            let stroke = isSelected ? 'var(--focus-ring)' : 'var(--edge-default)'
-            let markerEnd: string | undefined = graph.directed
-              ? isSelected
-                ? 'url(#arrowhead-selected)'
-                : 'url(#arrowhead)'
-              : undefined
+              let stroke = isSelected ? 'var(--focus-ring)' : 'var(--edge-default)'
+              let markerEnd: string | undefined = graph.directed
+                ? isSelected
+                  ? 'url(#arrowhead-selected)'
+                  : 'url(#arrowhead)'
+                : undefined
 
-            if (showStepColors) {
-              stroke = EDGE_PALETTE[stepEdgeState].stroke
-              if (graph.directed) {
-                const markerByState: Record<EdgeState, string> = {
-                  default: 'url(#arrowhead)',
-                  queued: 'url(#arrowhead-queued)',
-                  active: 'url(#arrowhead-active)',
-                  selected: 'url(#arrowhead-edge-selected)',
-                  rejected: 'url(#arrowhead-rejected)',
-                  path: 'url(#arrowhead-path)',
+              if (showStepColors) {
+                stroke = EDGE_PALETTE[stepEdgeState].stroke
+                if (graph.directed) {
+                  const markerByState: Record<EdgeState, string> = {
+                    default: 'url(#arrowhead)',
+                    queued: 'url(#arrowhead-queued)',
+                    active: 'url(#arrowhead-active)',
+                    selected: 'url(#arrowhead-edge-selected)',
+                    rejected: 'url(#arrowhead-rejected)',
+                    path: 'url(#arrowhead-path)',
+                  }
+                  markerEnd = markerByState[stepEdgeState]
                 }
-                markerEnd = markerByState[stepEdgeState]
               }
-            }
 
-            const customColor = showStepColors ? customEdgeColors?.[edge.id] : undefined
-            if (customColor) stroke = customColor
+              const customColor = showStepColors ? customEdgeColors?.[edge.id] : undefined
+              if (customColor) stroke = customColor
 
-            const isRejected = showStepColors && stepEdgeState === 'rejected'
+              const isRejected = showStepColors && stepEdgeState === 'rejected'
 
-            return (
-              <g key={edge.id}>
-                <path
-                  d={geometry.d}
-                  fill="none"
-                  stroke="transparent"
-                  strokeWidth={14}
-                  onPointerDown={(event) => {
-                    if (readOnly) return
-                    event.stopPropagation()
-                    onSelectEdge(edge.id)
-                  }}
-                  className={readOnly ? undefined : 'cursor-pointer'}
-                />
-                <path
-                  d={geometry.d}
-                  fill="none"
-                  strokeWidth={
-                    showStepColors && stepEdgeState === 'path'
-                      ? 4
-                      : isSelected || (showStepColors && stepEdgeState !== 'default')
-                        ? 2.8
-                        : 2
-                  }
-                  strokeLinecap="round"
-                  strokeDasharray={isRejected ? '6 5' : undefined}
-                  markerEnd={markerEnd}
-                  style={{ pointerEvents: 'none', stroke, transition: 'stroke 220ms ease, stroke-width 220ms ease, opacity 220ms ease', opacity: isRejected ? 0.75 : 1 }}
-                />
+              return (
+                <g key={edge.id}>
+                  <path
+                    d={geometry.d}
+                    fill="none"
+                    stroke="transparent"
+                    strokeWidth={14}
+                    onPointerDown={(event) => {
+                      if (readOnly) return
+                      event.stopPropagation()
+                      onSelectEdge(edge.id)
+                    }}
+                    className={readOnly ? undefined : 'cursor-pointer'}
+                  />
+                  <path
+                    d={geometry.d}
+                    fill="none"
+                    strokeWidth={
+                      showStepColors && stepEdgeState === 'path'
+                        ? 4
+                        : isSelected || (showStepColors && stepEdgeState !== 'default')
+                          ? 2.8
+                          : 2
+                    }
+                    strokeLinecap="round"
+                    strokeDasharray={isRejected ? '6 5' : undefined}
+                    markerEnd={markerEnd}
+                    style={{ pointerEvents: 'none', stroke, transition: 'stroke 220ms ease, stroke-width 220ms ease, opacity 220ms ease', opacity: isRejected ? 0.75 : 1 }}
+                  />
 
-                {graph.weighted && (
-                  <g>
-                    <rect
-                      x={geometry.labelX - 14}
-                      y={geometry.labelY - 10}
-                      width={28}
-                      height={20}
-                      rx={6}
-                      fillOpacity={0.9}
-                      strokeWidth={1}
-                      style={{
-                        fill: 'var(--weight-box-fill)',
-                        stroke:
-                          isSelected && !showStepColors
-                            ? 'var(--focus-ring)'
-                            : 'var(--weight-box-stroke)',
-                      }}
-                      onDoubleClick={(event) => {
-                        if (readOnly) return
-                        event.stopPropagation()
-                        setEditingEdgeId(edge.id)
-                        setEditingWeightValue(String(edge.weight ?? 1))
-                      }}
-                      onPointerDown={(event) => {
-                        if (readOnly) return
-                        event.stopPropagation()
-                        onSelectEdge(edge.id)
-                      }}
-                      className={readOnly ? undefined : 'cursor-text'}
-                    />
-                    <text
-                      x={geometry.labelX}
-                      y={geometry.labelY + 0.5}
-                      textAnchor="middle"
-                      dominantBaseline="central"
-                      className="text-[11px] font-medium"
-                      style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--node-label)' }}
-                    >
-                      {edge.weight ?? 1}
-                    </text>
-                  </g>
-                )}
-              </g>
-            )
-          })}
+                  {graph.weighted && (
+                    <g>
+                      <rect
+                        x={geometry.labelX - 14}
+                        y={geometry.labelY - 10}
+                        width={28}
+                        height={20}
+                        rx={6}
+                        fillOpacity={0.9}
+                        strokeWidth={1}
+                        style={{
+                          fill: 'var(--weight-box-fill)',
+                          stroke:
+                            isSelected && !showStepColors
+                              ? 'var(--focus-ring)'
+                              : 'var(--weight-box-stroke)',
+                        }}
+                        onDoubleClick={(event) => {
+                          if (readOnly) return
+                          event.stopPropagation()
+                          setEditingEdgeId(edge.id)
+                          setEditingWeightValue(String(edge.weight ?? 1))
+                        }}
+                        onPointerDown={(event) => {
+                          if (readOnly) return
+                          event.stopPropagation()
+                          onSelectEdge(edge.id)
+                        }}
+                        className={readOnly ? undefined : 'cursor-text'}
+                      />
+                      <text
+                        x={geometry.labelX}
+                        y={geometry.labelY + 0.5}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        className="text-[11px] font-medium"
+                        style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--node-label)' }}
+                      >
+                        {edge.weight ?? 1}
+                      </text>
+                    </g>
+                  )}
+                </g>
+              )
+            })}
 
-          {!readOnly && mode === 'edge' && pendingSourceNode && pendingEdgePointer && (
-            <line
-              x1={pendingSourceNode.x}
-              y1={pendingSourceNode.y}
-              x2={pendingEdgePointer.x}
-              y2={pendingEdgePointer.y}
-              strokeWidth={2}
-              strokeDasharray="6 6"
-              strokeLinecap="round"
-              style={{ pointerEvents: 'none', stroke: 'var(--focus-ring)' }}
-            />
-          )}
-        </g>
+            {!readOnly && mode === 'edge' && pendingSourceNode && pendingEdgePointer && (
+              <line
+                x1={pendingSourceNode.x}
+                y1={pendingSourceNode.y}
+                x2={pendingEdgePointer.x}
+                y2={pendingEdgePointer.y}
+                strokeWidth={2}
+                strokeDasharray="6 6"
+                strokeLinecap="round"
+                style={{ pointerEvents: 'none', stroke: 'var(--focus-ring)' }}
+              />
+            )}
+          </g>
 
-        <g aria-label="Nós">
-          {graph.nodes.map((node) => {
-            const isSelected = node.id === selectedNodeId
-            const isDragging = node.id === draggingNodeId
-            const isPendingSource = node.id === pendingEdgeSourceId
-            const isStartNode = node.id === startNodeId
-            const isTargetNode = node.id === targetNodeId
-            const stepNodeState: NodeState = (activeStep?.nodeStates[node.id] as NodeState | undefined) ?? 'default'
+          <g aria-label="Nós">
+            {graph.nodes.map((node) => {
+              const isSelected = node.id === selectedNodeId
+              const isDragging = node.id === draggingNodeId
+              const isPendingSource = node.id === pendingEdgeSourceId
+              const isStartNode = node.id === startNodeId
+              const isTargetNode = node.id === targetNodeId
+              const stepNodeState: NodeState = (activeStep?.nodeStates[node.id] as NodeState | undefined) ?? 'default'
 
-            const distance = distances?.[node.id]
-            const hasDistance =
-              distances !== undefined && Object.prototype.hasOwnProperty.call(distances, node.id)
-            const distanceText =
-              hasDistance && distance !== undefined && Number.isFinite(distance)
-                ? String(distance)
-                : '∞'
-            const isDistanceUpdated = updatedNodeId === node.id
-            const badgeWidth = Math.max(30, distanceText.length * 8 + 14)
+              const distance = distances?.[node.id]
+              const hasDistance =
+                distances !== undefined && Object.prototype.hasOwnProperty.call(distances, node.id)
+              const distanceText =
+                hasDistance && distance !== undefined && Number.isFinite(distance)
+                  ? String(distance)
+                  : '∞'
+              const isDistanceUpdated = updatedNodeId === node.id
+              const badgeWidth = Math.max(30, distanceText.length * 8 + 14)
 
-            const setColor = setColorByNode.get(node.id)
-            const palette = setColor
-              ? { fill: `${setColor}26`, stroke: setColor }
-              : showStepColors
-                ? NODE_PALETTE[stepNodeState]
-                : {
-                    fill:
-                      isSelected || isPendingSource
-                        ? 'var(--node-selected-fill)'
-                        : isTargetNode
-                          ? 'var(--target-fill)'
-                          : isStartNode
-                            ? 'var(--start-fill)'
-                            : 'var(--node-default-fill)',
-                    stroke:
-                      isSelected || isPendingSource
-                        ? 'var(--node-selected-stroke)'
-                        : isTargetNode
-                          ? 'var(--target-stroke)'
-                          : isStartNode
-                            ? 'var(--start-stroke)'
-                            : 'var(--node-default-stroke)',
-                  }
+              const setColor = setColorByNode.get(node.id)
+              const palette = setColor
+                ? { fill: `${setColor}26`, stroke: setColor }
+                : showStepColors
+                  ? NODE_PALETTE[stepNodeState]
+                  : {
+                      fill:
+                        isSelected || isPendingSource
+                          ? 'var(--node-selected-fill)'
+                          : isTargetNode
+                            ? 'var(--target-fill)'
+                            : isStartNode
+                              ? 'var(--start-fill)'
+                              : 'var(--node-default-fill)',
+                      stroke:
+                        isSelected || isPendingSource
+                          ? 'var(--node-selected-stroke)'
+                          : isTargetNode
+                            ? 'var(--target-stroke)'
+                            : isStartNode
+                              ? 'var(--start-stroke)'
+                              : 'var(--node-default-stroke)',
+                    }
 
-            const strokeWidth =
-              showStepColors && stepNodeState === 'active'
-                ? 3
-                : isSelected ||
-                    isPendingSource ||
-                    isTargetNode ||
-                    setColor !== undefined ||
-                    (!showStepColors && isStartNode)
+              const strokeWidth =
+                showStepColors && stepNodeState === 'active'
                   ? 3
-                  : 2
+                  : isSelected ||
+                      isPendingSource ||
+                      isTargetNode ||
+                      setColor !== undefined ||
+                      (!showStepColors && isStartNode)
+                    ? 3
+                    : 2
 
-            return (
-              <g
-                key={node.id}
-                transform={`translate(${node.x} ${node.y})`}
-                onPointerDown={(event) => handleNodePointerDown(event, node.id)}
-                className={
-                  readOnly
-                    ? 'cursor-default'
-                    : mode === 'edge'
-                      ? 'cursor-crosshair'
-                      : 'cursor-grab active:cursor-grabbing'
-                }
-              >
-                <circle
-                  r={NODE_RADIUS}
-                  strokeWidth={strokeWidth}
-                  style={{
-                    fill: palette.fill,
-                    stroke: palette.stroke,
-                    transition: 'fill 220ms ease, stroke 220ms ease, stroke-width 220ms ease',
-                  }}
-                />
-                {(isSelected || isDragging || isPendingSource || (showStepColors && stepNodeState === 'active') || (!showStepColors && isStartNode)) && (
+              return (
+                <g
+                  key={node.id}
+                  transform={`translate(${node.x} ${node.y})`}
+                  onPointerDown={(event) => handleNodePointerDown(event, node.id)}
+                  className={
+                    readOnly
+                      ? 'cursor-default'
+                      : mode === 'edge'
+                        ? 'cursor-crosshair'
+                        : 'cursor-grab active:cursor-grabbing'
+                  }
+                >
                   <circle
-                    r={NODE_RADIUS + 5}
-                    fill="none"
-                    strokeOpacity={0.35}
-                    strokeWidth={2}
+                    r={NODE_RADIUS}
+                    strokeWidth={strokeWidth}
                     style={{
-                      stroke: showStepColors
-                        ? palette.stroke
-                        : isDragging
-                          ? 'var(--focus-ring)'
-                          : isStartNode
-                            ? 'var(--start-stroke)'
-                            : 'var(--node-selected-stroke)',
-                      transition: 'stroke 220ms ease',
+                      fill: palette.fill,
+                      stroke: palette.stroke,
+                      transition: 'fill 220ms ease, stroke 220ms ease, stroke-width 220ms ease',
                     }}
                   />
-                )}
-                {isTargetNode && (
-                  <circle
-                    r={NODE_RADIUS + 9}
-                    fill="none"
-                    strokeOpacity={0.9}
-                    strokeWidth={2}
-                    strokeDasharray="5 4"
-                    style={{ stroke: 'var(--target-stroke)', transition: 'stroke 220ms ease' }}
-                  />
-                )}
-                {branchVertices.has(node.id) && (
-                  <circle
-                    r={NODE_RADIUS + 9}
-                    fill="none"
-                    strokeOpacity={0.9}
-                    strokeWidth={2}
-                    strokeDasharray="4 3"
-                    style={{ stroke: 'var(--branch-stroke)', transition: 'stroke 220ms ease' }}
-                  />
-                )}
-                {isStartNode && (
-                  <text
-                    y={-NODE_RADIUS - 34}
-                    textAnchor="middle"
-                    className="text-[10px] font-semibold"
-                    style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--start-stroke)' }}
-                  >
-                    início
-                  </text>
-                )}
-                {isTargetNode && (
-                  <text
-                    y={NODE_RADIUS + 20}
-                    textAnchor="middle"
-                    className="text-[10px] font-semibold"
-                    style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--target-stroke)' }}
-                  >
-                    destino
-                  </text>
-                )}
-                {branchVertices.has(node.id) && (
-                  <text
-                    y={NODE_RADIUS + 20}
-                    textAnchor="middle"
-                    className="text-[10px] font-semibold"
-                    style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--branch-stroke)' }}
-                  >
-                    ramificação
-                  </text>
-                )}
-                {hasDistance && distance !== undefined && (
-                  <g
-                    key={`distance-${node.id}-${distanceText}`}
-                    transform={`translate(0 ${-NODE_RADIUS - 16})`}
-                    style={{ pointerEvents: 'none', userSelect: 'none' }}
-                  >
-                    <rect
-                      x={-badgeWidth / 2}
-                      y={-10}
-                      width={badgeWidth}
-                      height={20}
-                      rx={6}
-                      strokeWidth={1.5}
-                      className={isDistanceUpdated ? 'distance-flash' : undefined}
+                  {(isSelected || isDragging || isPendingSource || (showStepColors && stepNodeState === 'active') || (!showStepColors && isStartNode)) && (
+                    <circle
+                      r={NODE_RADIUS + 5}
+                      fill="none"
+                      strokeOpacity={0.35}
+                      strokeWidth={2}
                       style={{
-                        fill: Number.isFinite(distance)
-                          ? 'var(--distance-box-fill)'
-                          : 'var(--distance-box-pending)',
-                        stroke: Number.isFinite(distance)
-                          ? 'var(--distance-box-stroke)'
-                          : 'var(--distance-box-muted)',
+                        stroke: showStepColors
+                          ? palette.stroke
+                          : isDragging
+                            ? 'var(--focus-ring)'
+                            : isStartNode
+                              ? 'var(--start-stroke)'
+                              : 'var(--node-selected-stroke)',
+                        transition: 'stroke 220ms ease',
                       }}
                     />
+                  )}
+                  {isTargetNode && (
+                    <circle
+                      r={NODE_RADIUS + 9}
+                      fill="none"
+                      strokeOpacity={0.9}
+                      strokeWidth={2}
+                      strokeDasharray="5 4"
+                      style={{ stroke: 'var(--target-stroke)', transition: 'stroke 220ms ease' }}
+                    />
+                  )}
+                  {branchVertices.has(node.id) && (
+                    <circle
+                      r={NODE_RADIUS + 9}
+                      fill="none"
+                      strokeOpacity={0.9}
+                      strokeWidth={2}
+                      strokeDasharray="4 3"
+                      style={{ stroke: 'var(--branch-stroke)', transition: 'stroke 220ms ease' }}
+                    />
+                  )}
+                  {isStartNode && (
                     <text
-                      y={0.5}
+                      y={-NODE_RADIUS - 34}
                       textAnchor="middle"
-                      dominantBaseline="central"
-                      className="text-[10px] font-semibold tabular-nums"
-                      style={{
-                        fill: isDistanceUpdated
-                          ? 'var(--distance-text-flash)'
-                          : Number.isFinite(distance)
-                            ? 'var(--distance-text)'
-                            : 'var(--distance-text-muted)',
-                      }}
+                      className="text-[10px] font-semibold"
+                      style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--start-stroke)' }}
                     >
-                      {distanceText}
+                      início
                     </text>
-                  </g>
-                )}
-                <text
-                  textAnchor="middle"
-                  dominantBaseline="central"
-                  className="text-[14px] font-semibold"
-                  style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--node-label)' }}
-                >
-                  {node.label}
-                </text>
-              </g>
-            )
-          })}
-        </g>
+                  )}
+                  {isTargetNode && (
+                    <text
+                      y={NODE_RADIUS + 20}
+                      textAnchor="middle"
+                      className="text-[10px] font-semibold"
+                      style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--target-stroke)' }}
+                    >
+                      destino
+                    </text>
+                  )}
+                  {branchVertices.has(node.id) && (
+                    <text
+                      y={NODE_RADIUS + 20}
+                      textAnchor="middle"
+                      className="text-[10px] font-semibold"
+                      style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--branch-stroke)' }}
+                    >
+                      ramificação
+                    </text>
+                  )}
+                  {hasDistance && distance !== undefined && (
+                    <g
+                      key={`distance-${node.id}-${distanceText}`}
+                      transform={`translate(0 ${-NODE_RADIUS - 16})`}
+                      style={{ pointerEvents: 'none', userSelect: 'none' }}
+                    >
+                      <rect
+                        x={-badgeWidth / 2}
+                        y={-10}
+                        width={badgeWidth}
+                        height={20}
+                        rx={6}
+                        strokeWidth={1.5}
+                        className={isDistanceUpdated ? 'distance-flash' : undefined}
+                        style={{
+                          fill: Number.isFinite(distance)
+                            ? 'var(--distance-box-fill)'
+                            : 'var(--distance-box-pending)',
+                          stroke: Number.isFinite(distance)
+                            ? 'var(--distance-box-stroke)'
+                            : 'var(--distance-box-muted)',
+                        }}
+                      />
+                      <text
+                        y={0.5}
+                        textAnchor="middle"
+                        dominantBaseline="central"
+                        className="text-[10px] font-semibold tabular-nums"
+                        style={{
+                          fill: isDistanceUpdated
+                            ? 'var(--distance-text-flash)'
+                            : Number.isFinite(distance)
+                              ? 'var(--distance-text)'
+                              : 'var(--distance-text-muted)',
+                        }}
+                      >
+                        {distanceText}
+                      </text>
+                    </g>
+                  )}
+                  <text
+                    textAnchor="middle"
+                    dominantBaseline="central"
+                    className="text-[14px] font-semibold"
+                    style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--node-label)' }}
+                  >
+                    {node.label}
+                  </text>
+                </g>
+              )
+            })}
+          </g>
 
-        {graph.weighted &&
-          effectiveEditingEdgeId &&
-          (() => {
-            const edge = graph.edges.find((item) => item.id === effectiveEditingEdgeId)
-            if (!edge) return null
-            const geometry = getEdgeGeometry(graph, edge)
-            if (!geometry) return null
-            const width = 64
-            const height = 28
-            return (
-              <foreignObject x={geometry.labelX - width / 2} y={geometry.labelY - height / 2} width={width} height={height}>
-                <div className="flex h-full w-full items-center">
-                  <input
-                    autoFocus
-                    value={editingWeightValue}
-                    onChange={(event) => {
-                      const next = event.target.value
-                      if (/^-?\d*(\.\d*)?$/.test(next)) {
-                        setEditingWeightValue(next)
-                      }
-                    }}
-                    onBlur={commitEdgeWeight}
-                    onKeyDown={(event) => {
-                      if (event.key === 'Enter') {
-                        event.preventDefault()
-                        commitEdgeWeight()
-                      }
-                      if (event.key === 'Escape') {
-                        event.preventDefault()
-                        setEditingEdgeId(null)
-                      }
-                    }}
-                    className="h-7 w-full rounded-md border border-cyan-400 bg-slate-950 px-1.5 text-center text-xs text-slate-100 outline-none ring-1 ring-cyan-500/40"
-                  />
-                </div>
-              </foreignObject>
-            )
-          })()}
+          {graph.weighted &&
+            effectiveEditingEdgeId &&
+            (() => {
+              const edge = graph.edges.find((item) => item.id === effectiveEditingEdgeId)
+              if (!edge) return null
+              const geometry = getEdgeGeometry(graph, edge)
+              if (!geometry) return null
+              const width = 64
+              const height = 28
+              return (
+                <foreignObject
+                  data-export-ignore
+                  x={geometry.labelX - width / 2}
+                  y={geometry.labelY - height / 2}
+                  width={width}
+                  height={height}
+                >
+                  <div className="flex h-full w-full items-center">
+                    <input
+                      autoFocus
+                      value={editingWeightValue}
+                      onChange={(event) => {
+                        const next = event.target.value
+                        if (/^-?\d*(\.\d*)?$/.test(next)) {
+                          setEditingWeightValue(next)
+                        }
+                      }}
+                      onBlur={commitEdgeWeight}
+                      onKeyDown={(event) => {
+                        if (event.key === 'Enter') {
+                          event.preventDefault()
+                          commitEdgeWeight()
+                        }
+                        if (event.key === 'Escape') {
+                          event.preventDefault()
+                          setEditingEdgeId(null)
+                        }
+                      }}
+                      className="h-7 w-full rounded-md border border-cyan-400 bg-slate-950 px-1.5 text-center text-xs text-slate-100 outline-none ring-1 ring-cyan-500/40"
+                    />
+                  </div>
+                </foreignObject>
+              )
+            })()}
+        </g>
       </svg>
 
       {/* Legenda de cores */}
@@ -818,9 +1200,38 @@ export function GraphCanvas({
             ))}
         </div>
       </div>
+
+      {/* Controles de zoom */}
+      <div className="absolute bottom-3 right-3 flex flex-col items-end gap-1.5">
+        <div className="flex flex-col overflow-hidden rounded-md border border-[var(--border-strong)] bg-[var(--surface-panel)] text-[var(--text-secondary)]">
+          <button
+            type="button"
+            onClick={() => zoomBy(ZOOM_STEP)}
+            className="px-3 py-1.5 text-sm font-semibold transition-colors hover:bg-[var(--surface-elevated)]"
+            aria-label="Aproximar"
+            title="Aproximar"
+          >
+            +
+          </button>
+          <button
+            type="button"
+            onClick={() => zoomBy(1 / ZOOM_STEP)}
+            className="border-t border-[var(--border-default)] px-3 py-1.5 text-sm font-semibold transition-colors hover:bg-[var(--surface-elevated)]"
+            aria-label="Afastar"
+            title="Afastar"
+          >
+            −
+          </button>
+        </div>
+        <button
+          type="button"
+          onClick={fitToGraph}
+          className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-panel)] px-3 py-1.5 text-xs font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-elevated)]"
+          title="Ajustar a visão para caber todo o grafo"
+        >
+          Centralizar
+        </button>
+      </div>
     </div>
   )
-}
-
-
-
+})

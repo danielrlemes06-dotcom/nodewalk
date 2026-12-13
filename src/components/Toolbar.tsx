@@ -38,7 +38,7 @@ export function Toolbar({
   }
 
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="flex w-max min-w-full items-center gap-2">
       <div className="flex items-center rounded-lg border border-[var(--border-default)] bg-[var(--surface-input)] p-1">
         {MODE_OPTIONS.map((option) => {
           const isActive = mode === option.value

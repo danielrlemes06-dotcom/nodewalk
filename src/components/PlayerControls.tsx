@@ -86,7 +86,7 @@ export function PlayerControls({
   }, [canPlayPause, canReset, canStep, isPlaying, onNext, onPause, onPlay, onPrev, onReset])
 
   return (
-    <div className="border-t border-[var(--border-default)] bg-[var(--surface-app)] px-4 py-3">
+    <div className="shrink-0 border-t border-[var(--border-default)] bg-[var(--surface-app)] px-4 py-3">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <button

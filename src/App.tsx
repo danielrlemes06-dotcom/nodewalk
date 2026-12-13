@@ -1,6 +1,8 @@
 ﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ChangeEvent } from 'react'
+import { FileMenu } from './components/FileMenu'
 import { GraphCanvas } from './components/GraphCanvas'
+import type { GraphCanvasHandle } from './components/GraphCanvas'
 import { PlayerControls } from './components/PlayerControls'
 import { SidePanel } from './components/SidePanel'
 import type { SidePanelTab } from './components/SidePanel'
@@ -11,6 +13,11 @@ import { usePlayer } from './hooks/usePlayer'
 import { useTheme } from './hooks/useTheme'
 import { algorithms } from './core/algorithms'
 import { parseGraphFileText, serializeGraphFile } from './core/utils/graphFile'
+import {
+  SHARE_MAX_LENGTH,
+  decodeGraphShareHash,
+  encodeGraphShareHash,
+} from './core/utils/shareLink'
 import { EXAMPLE_GRAPHS } from './data/examples'
 import type { AlgorithmDefinition } from './core/algorithms'
 import type { ExampleGraph } from './data/examples'
@@ -50,14 +57,22 @@ function MoonIcon() {
   )
 }
 
+function GitHubIcon() {
+  return (
+    <svg viewBox="0 0 16 16" fill="currentColor" className="h-4 w-4" aria-hidden="true">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82a7.42 7.42 0 0 1 2-.27c.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+    </svg>
+  )
+}
+
 function isTypingTarget(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null
   const tag = element?.tagName?.toLowerCase()
   return tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(element?.isContentEditable)
 }
 
-const HEADER_ACTION_CLASS =
-  'rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-40'
+const THEME_BUTTON_CLASS =
+  'rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] p-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-elevated)]'
 
 function App() {
   const {
@@ -111,6 +126,7 @@ function App() {
   const [sideTab, setSideTab] = useState<SidePanelTab>('step')
   const [importErrors, setImportErrors] = useState<string[]>([])
   const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const canvasRef = useRef<GraphCanvasHandle | null>(null)
   const { theme, toggleTheme } = useTheme()
 
   const selectedAlgorithm = useMemo(
@@ -119,8 +135,8 @@ function App() {
   )
 
   const hasSteps = playerState.steps.length > 0
-  const isAnimating = playerState.status === 'playing' || playerState.index > -1
-  const isReadOnly = isAnimating
+  const isReadOnly = playerState.status === 'playing' || playerState.index > -1
+  const isEmptyGraph = graph.nodes.length === 0 && graph.edges.length === 0
 
   // Se o usuário editar o grafo, descarta passos carregados para não animar grafo desatualizado.
   const discardStepsIfNeeded = useCallback(() => {
@@ -272,6 +288,68 @@ function App() {
     [graph.edges.length, graph.nodes.length, isReadOnly, load, loadGraph, reset],
   )
 
+  const handleCopyLink = useCallback(async () => {
+    if (isEmptyGraph) {
+      setNotice('O grafo está vazio; adicione nós antes de compartilhar.')
+      return
+    }
+
+    try {
+      const encoded = await encodeGraphShareHash(graph)
+      const url = `${window.location.origin}${window.location.pathname}${window.location.search}${encoded.hash}`
+
+      if (encoded.tooLong || url.length > SHARE_MAX_LENGTH) {
+        setNotice(
+          'O grafo é grande demais para um link (mais de 8 KB). Exporte como JSON.',
+        )
+        return
+      }
+
+      try {
+        await navigator.clipboard.writeText(url)
+        setNotice('Link copiado para a área de transferência.')
+      } catch {
+        window.prompt('Copie o link do grafo:', url)
+        setNotice('Link gerado. Copie manualmente na janela exibida.')
+      }
+    } catch {
+      setNotice('Não foi possível gerar o link de compartilhamento.')
+    }
+  }, [graph, isEmptyGraph])
+
+  const handleExportPng = useCallback(async () => {
+    const result = await canvasRef.current?.exportPng()
+    if (!result) return
+    setNotice(
+      result.ok
+        ? 'Imagem PNG exportada como nodewalk-grafo.png.'
+        : result.error,
+    )
+  }, [])
+
+  // Carrega o grafo compartilhado no hash da URL; hash inválido é ignorado.
+  useEffect(() => {
+    const hash = window.location.hash
+    if (!hash.startsWith('#g=')) return
+
+    let cancelled = false
+    void decodeGraphShareHash(hash).then((result) => {
+      if (cancelled || !result.ok) return
+      loadGraph(result.graph)
+      load([])
+      reset()
+      setStartNodeId(null)
+      setTargetNodeId(null)
+      setPickingNodeRole(null)
+      setImportErrors([])
+      setNotice('Grafo carregado a partir do link compartilhado.')
+    })
+
+    return () => {
+      cancelled = true
+    }
+  }, [load, loadGraph, reset])
+
   const handleRunAlgorithm = useCallback(
     (
       algorithm: AlgorithmDefinition,
@@ -370,34 +448,49 @@ function App() {
   }, [canRedo, canUndo, isReadOnly, pickingNodeRole, redo, setMode, undo])
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-[var(--surface-app)] text-[var(--text-primary)]">
-      <header className="flex flex-col gap-3 border-b border-[var(--border-default)] bg-[var(--surface-app)] px-4 py-3">
-        <div className="flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-baseline gap-3">
+    <div className="flex h-[100dvh] flex-col overflow-hidden bg-[var(--surface-app)] text-[var(--text-primary)]">
+      <header className="shrink-0 border-b border-[var(--border-default)] bg-[var(--surface-app)] px-3 py-2 sm:px-4 sm:py-3">
+        <div className="flex items-center justify-between gap-2">
+          <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
             <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">Nodewalk</h1>
             <span className="text-sm text-[var(--text-muted)]">
               {graph.nodes.length} nó(s) · {graph.edges.length} aresta(s)
             </span>
+            <a
+              href="https://github.com/danielrlemes06-dotcom/nodewalk"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 text-sm text-[var(--text-muted)] transition-colors hover:text-[var(--text-primary)]"
+              title="Abrir o repositório do Nodewalk no GitHub"
+            >
+              <GitHubIcon />
+              <span className="hidden sm:inline">GitHub</span>
+            </a>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex shrink-0 items-center gap-2">
+            <FileMenu
+              onExportJson={handleExportGraph}
+              onImportJson={() => fileInputRef.current?.click()}
+              onCopyLink={() => {
+                void handleCopyLink()
+              }}
+              onExportPng={() => {
+                void handleExportPng()
+              }}
+              exportJsonDisabled={isReadOnly}
+              importJsonDisabled={isReadOnly}
+              copyLinkDisabled={isEmptyGraph}
+              exportPngDisabled={graph.nodes.length === 0}
+            />
             <button
               type="button"
-              onClick={handleExportGraph}
-              disabled={isReadOnly}
-              className={HEADER_ACTION_CLASS}
-              title="Baixar o grafo atual como nodewalk-grafo.json"
+              onClick={toggleTheme}
+              className={THEME_BUTTON_CLASS}
+              aria-label={theme === 'dark' ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}
+              title={theme === 'dark' ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}
             >
-              Exportar JSON
-            </button>
-            <button
-              type="button"
-              onClick={() => fileInputRef.current?.click()}
-              disabled={isReadOnly}
-              className={HEADER_ACTION_CLASS}
-              title="Carregar um grafo a partir de um arquivo JSON"
-            >
-              Importar JSON
+              {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
             </button>
             <input
               ref={fileInputRef}
@@ -408,62 +501,57 @@ function App() {
               aria-hidden="true"
               tabIndex={-1}
             />
-            <button
-              type="button"
-              onClick={toggleTheme}
-              className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] p-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-elevated)]"
-              aria-label={theme === 'dark' ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}
-              title={theme === 'dark' ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}
-            >
-              {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
-            </button>
           </div>
         </div>
 
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
-          <div className={isReadOnly ? 'pointer-events-none opacity-50' : ''}>
-            <Toolbar
-              mode={mode}
-              directed={graph.directed}
-              weighted={graph.weighted}
-              examples={EXAMPLE_GRAPHS}
-              onModeChange={setMode}
-              onToggleDirected={handleSetDirected}
-              onToggleWeighted={handleSetWeighted}
-              onClearGraph={handleClearGraph}
-              onLoadExample={handleLoadExample}
-            />
+        <div className="mt-3 flex min-w-0 flex-col gap-3 xl:flex-row xl:items-start">
+          <div className="min-w-0 flex-1 overflow-x-auto pb-1">
+            <div className={isReadOnly ? 'pointer-events-none opacity-50' : ''}>
+              <Toolbar
+                mode={mode}
+                directed={graph.directed}
+                weighted={graph.weighted}
+                examples={EXAMPLE_GRAPHS}
+                onModeChange={setMode}
+                onToggleDirected={handleSetDirected}
+                onToggleWeighted={handleSetWeighted}
+                onClearGraph={handleClearGraph}
+                onLoadExample={handleLoadExample}
+              />
+            </div>
           </div>
 
-          <AlgorithmPicker
-            algorithms={algorithms}
-            graph={graph}
-            selectedAlgorithmId={selectedAlgorithmId}
-            onSelectAlgorithm={setSelectedAlgorithmId}
-            startNodeId={validStartNodeId}
-            targetNodeId={validTargetNodeId}
-            disabled={isReadOnly}
-            onPickStartNode={() => {
-              setPickingNodeRole('start')
-              setMode('select')
-            }}
-            onClearStartNode={() => setStartNodeId(null)}
-            onPickTargetNode={() => {
-              setPickingNodeRole('target')
-              setMode('select')
-            }}
-            onClearTargetNode={() => setTargetNodeId(null)}
-            onEnableWeights={handleEnableWeights}
-            onRun={handleRunAlgorithm}
-            onNotice={setNotice}
-          />
+          <div className="min-w-0 shrink-0">
+            <AlgorithmPicker
+              algorithms={algorithms}
+              graph={graph}
+              selectedAlgorithmId={selectedAlgorithmId}
+              onSelectAlgorithm={setSelectedAlgorithmId}
+              startNodeId={validStartNodeId}
+              targetNodeId={validTargetNodeId}
+              disabled={isReadOnly}
+              onPickStartNode={() => {
+                setPickingNodeRole('start')
+                setMode('select')
+              }}
+              onClearStartNode={() => setStartNodeId(null)}
+              onPickTargetNode={() => {
+                setPickingNodeRole('target')
+                setMode('select')
+              }}
+              onClearTargetNode={() => setTargetNodeId(null)}
+              onEnableWeights={handleEnableWeights}
+              onRun={handleRunAlgorithm}
+              onNotice={setNotice}
+            />
+          </div>
         </div>
       </header>
 
       {importErrors.length > 0 && (
         <div
           role="alert"
-          className="flex items-start justify-between gap-3 border-b border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm text-rose-200"
+          className="flex shrink-0 items-start justify-between gap-3 border-b border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm text-rose-200"
         >
           <div>
             <p className="font-medium">Não foi possível importar o grafo:</p>
@@ -483,8 +571,12 @@ function App() {
         </div>
       )}
 
-      {notice && !isReadOnly && (
-        <div className="flex items-center justify-between gap-3 border-b border-cyan-500/20 bg-cyan-500/10 px-4 py-2 text-sm text-cyan-100">
+      {notice && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex shrink-0 items-center justify-between gap-3 border-b border-cyan-500/20 bg-cyan-500/10 px-4 py-2 text-sm text-cyan-100"
+        >
           <p>{notice}</p>
           <button
             type="button"
@@ -497,7 +589,7 @@ function App() {
       )}
 
       {isReadOnly && (
-        <div className="flex items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-100">
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-2 text-sm text-amber-100">
           <p>
             Modo visualização: a animação está ativa. A edição do grafo está bloqueada para evitar
             inconsistências.
@@ -512,10 +604,11 @@ function App() {
         </div>
       )}
 
-      <div className="flex min-h-0 flex-1 flex-col">
-        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
-          <main className="relative min-h-[320px] min-w-0 flex-1">
+      <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+        <div className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden">
+          <main className="relative h-[55vh] min-h-[320px] shrink-0 lg:h-auto lg:min-h-0 lg:flex-1">
             <GraphCanvas
+              ref={canvasRef}
               graph={graph}
               mode={mode}
               selectedNodeId={selectedNodeId}
@@ -540,8 +633,8 @@ function App() {
               onSetEdgeWeight={handleSetEdgeWeight}
             />
 
-            {!isReadOnly && (
-              <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-[var(--border-default)] bg-[var(--surface-panel)] px-3 py-2 text-xs text-[var(--text-muted)] backdrop-blur">
+            {!isReadOnly && graph.nodes.length > 0 && (
+              <div className="pointer-events-none absolute bottom-3 left-3 max-w-[calc(100%-8rem)] rounded-md border border-[var(--border-default)] bg-[var(--surface-panel)] px-3 py-2 text-xs text-[var(--text-muted)] backdrop-blur">
                 <p>
                   <span className="text-[var(--text-secondary)]">Dica:</span>{' '}
                   {pickingNodeRole === 'start'
@@ -551,11 +644,39 @@ function App() {
                       : mode === 'node'
                       ? 'clique no canvas para criar um nó.'
                       : mode === 'select'
-                        ? 'arraste um nó para mover. Delete remove nó/aresta selecionada.'
+                        ? 'arraste um nó para mover ou o fundo para deslocar a visão. Delete remove a seleção.'
                         : pendingEdgeSourceId
                           ? 'escolha o nó de destino (clique no vazio ou Esc para cancelar).'
                           : 'clique em um nó e depois em outro para criar uma aresta.'}
                 </p>
+              </div>
+            )}
+
+            {!isReadOnly && isEmptyGraph && (
+              <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-4">
+                <div className="pointer-events-auto w-full max-w-sm rounded-xl border border-[var(--border-default)] bg-[var(--surface-panel)] p-5 text-center shadow-xl">
+                  <p className="text-base font-semibold text-[var(--text-primary)]">Comece por aqui</p>
+                  <p className="mt-1 text-sm text-[var(--text-secondary)]">
+                    Clique para criar nós ou carregue um exemplo.
+                  </p>
+                  <div className="mt-4 flex flex-col gap-2">
+                    {EXAMPLE_GRAPHS.slice(0, 3).map((example) => (
+                      <button
+                        key={example.id}
+                        type="button"
+                        onClick={() => handleLoadExample(example)}
+                        className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] px-3 py-2 text-left text-sm transition-colors hover:bg-[var(--surface-elevated)]"
+                      >
+                        <span className="block font-medium text-[var(--text-primary)]">
+                          {example.name}
+                        </span>
+                        <span className="block text-xs text-[var(--text-muted)]">
+                          {example.description}
+                        </span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             )}
           </main>
