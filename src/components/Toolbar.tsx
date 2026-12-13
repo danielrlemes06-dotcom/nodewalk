@@ -39,7 +39,7 @@ export function Toolbar({
 
   return (
     <div className="flex flex-wrap items-center gap-2">
-      <div className="flex items-center rounded-lg border border-slate-800 bg-slate-900 p-1">
+      <div className="flex items-center rounded-lg border border-[var(--border-default)] bg-[var(--surface-input)] p-1">
         {MODE_OPTIONS.map((option) => {
           const isActive = mode === option.value
           return (
@@ -51,7 +51,7 @@ export function Toolbar({
                 'rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-150',
                 isActive
                   ? 'bg-cyan-500/20 text-cyan-300'
-                  : 'text-slate-300 hover:bg-slate-800 hover:text-slate-100',
+                  : 'text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text-primary)]',
               ].join(' ')}
               aria-pressed={isActive}
               title={option.title}
@@ -62,9 +62,9 @@ export function Toolbar({
         })}
       </div>
 
-      <div className="h-6 w-px bg-slate-800" aria-hidden="true" />
+      <div className="h-6 w-px bg-[var(--border-default)]" aria-hidden="true" />
 
-      <label className="flex items-center gap-2 text-sm text-slate-300">
+      <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
         <span className="sr-only">Exemplos</span>
         <select
           defaultValue=""
@@ -74,7 +74,7 @@ export function Toolbar({
             event.target.value = ''
             if (example) onLoadExample(example)
           }}
-          className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-200 outline-none focus:border-cyan-500"
+          className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] px-2 py-1.5 text-sm text-[var(--text-primary)] outline-none focus:border-cyan-500"
           title="Carregar um grafo de exemplo"
         >
           <option value="">Exemplos...</option>
@@ -93,7 +93,7 @@ export function Toolbar({
           'rounded-md border px-3 py-1.5 text-sm font-medium transition-colors duration-150',
           directed
             ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
-            : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800',
+            : 'border-[var(--border-strong)] bg-[var(--surface-input)] text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)]',
         ].join(' ')}
         aria-pressed={directed}
         title={directed ? 'Grafo direcionado (arestas com seta)' : 'Grafo não direcionado'}
@@ -108,7 +108,7 @@ export function Toolbar({
           'rounded-md border px-3 py-1.5 text-sm font-medium transition-colors duration-150',
           weighted
             ? 'border-cyan-500/40 bg-cyan-500/15 text-cyan-300'
-            : 'border-slate-700 bg-slate-900 text-slate-300 hover:bg-slate-800',
+            : 'border-[var(--border-strong)] bg-[var(--surface-input)] text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)]',
         ].join(' ')}
         aria-pressed={weighted}
         title={weighted ? 'Mostrar e editar pesos das arestas' : 'Grafo sem pesos'}

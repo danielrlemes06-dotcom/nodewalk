@@ -86,7 +86,7 @@ export function PlayerControls({
   }, [canPlayPause, canReset, canStep, isPlaying, onNext, onPause, onPlay, onPrev, onReset])
 
   return (
-    <div className="border-t border-slate-800 bg-slate-950/90 px-4 py-3 backdrop-blur">
+    <div className="border-t border-[var(--border-default)] bg-[var(--surface-app)] px-4 py-3">
       <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:gap-4">
         <div className="flex flex-wrap items-center gap-2">
           <button
@@ -102,7 +102,7 @@ export function PlayerControls({
             type="button"
             onClick={onPrev}
             disabled={!canStep}
-            className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] px-3 py-1.5 text-sm text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
             title="Passo anterior (←)"
           >
             Anterior
@@ -111,7 +111,7 @@ export function PlayerControls({
             type="button"
             onClick={onNext}
             disabled={!canStep}
-            className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] px-3 py-1.5 text-sm text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
             title="Próximo passo (→)"
           >
             Próximo
@@ -120,19 +120,19 @@ export function PlayerControls({
             type="button"
             onClick={onReset}
             disabled={!canReset}
-            className="rounded-md border border-slate-700 bg-slate-900 px-3 py-1.5 text-sm text-slate-200 transition-colors hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] px-3 py-1.5 text-sm text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
             title="Reiniciar (R)"
           >
             Reiniciar
           </button>
 
-          <label className="ml-1 flex items-center gap-2 text-sm text-slate-300">
-            <span className="text-slate-400">Velocidade</span>
+          <label className="ml-1 flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+            <span className="text-[var(--text-muted)]">Velocidade</span>
             <select
               value={speed}
               onChange={(event) => onSetSpeed(Number(event.target.value) as PlayerSpeed)}
               disabled={!hasSteps}
-              className="rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] px-2 py-1.5 text-sm text-[var(--text-primary)] outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-40"
             >
               {SPEEDS.map((option) => (
                 <option key={option} value={option}>
@@ -158,14 +158,14 @@ export function PlayerControls({
             className="h-2 min-w-0 flex-1 cursor-pointer accent-cyan-400 disabled:cursor-not-allowed disabled:opacity-40"
             aria-label="Progresso da animação"
           />
-          <span className="w-28 shrink-0 text-right text-xs tabular-nums text-slate-400">
+          <span className="w-28 shrink-0 text-right text-xs tabular-nums text-[var(--text-muted)]">
             passo {shownStep} de {totalSteps}
           </span>
         </div>
       </div>
       {!hasSteps && (
-        <p className="mt-2 text-xs text-slate-500">
-          Carregue um algoritmo para habilitar o player (a execução real entra nos próximos dias).
+        <p className="mt-2 text-xs text-[var(--text-muted)]">
+          Execute um algoritmo para carregar os passos no player.
         </p>
       )}
     </div>

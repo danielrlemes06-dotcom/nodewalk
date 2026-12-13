@@ -30,8 +30,8 @@ export function SidePanel({
   totalSteps,
 }: SidePanelProps) {
   return (
-    <aside className="flex min-h-[22rem] w-full flex-col border-t border-slate-800 bg-slate-950/70 lg:min-h-0 lg:w-[26rem] lg:border-t-0 lg:border-l">
-      <div className="border-b border-slate-800 px-2 pt-2">
+    <aside className="flex min-h-[22rem] w-full flex-col border-t border-[var(--border-default)] bg-[var(--surface-panel)] lg:min-h-0 lg:w-[26rem] lg:border-t-0 lg:border-l">
+      <div className="border-b border-[var(--border-default)] px-2 pt-2">
         <div
           role="tablist"
           aria-label="Painel lateral"
@@ -51,14 +51,14 @@ export function SidePanel({
                   'shrink-0 rounded-t-md border-b-2 px-3 py-2 text-xs font-medium transition-colors duration-150',
                   isActive
                     ? 'border-cyan-400 bg-cyan-500/10 text-cyan-200'
-                    : 'border-transparent text-slate-400 hover:bg-slate-800/60 hover:text-slate-200',
+                    : 'border-transparent text-[var(--text-muted)] hover:bg-[var(--surface-elevated)] hover:text-[var(--text-secondary)]',
                 ].join(' ')}
               >
                 {item.label}
               </button>
             )
           })}
-          <span className="ml-auto shrink-0 pl-2 pr-1 text-[11px] tabular-nums text-slate-500">
+          <span className="ml-auto shrink-0 pl-2 pr-1 text-[11px] tabular-nums text-[var(--text-muted)]">
             {stepIndex >= 0 ? stepIndex + 1 : 0}/{totalSteps}
           </span>
         </div>

@@ -1,8 +1,22 @@
 @import 'tailwindcss';
 
-/* Paleta semântica do canvas e dos estados de nós/arestas. */
-:root {
+/* Paleta semântica da interface, do canvas e dos estados de nós/arestas. */
+:root,
+[data-theme='dark'] {
   color-scheme: dark;
+
+  /* Superfícies, bordas e texto da interface. */
+  --surface-app: #020617;
+  --surface-panel: #0f172a;
+  --surface-elevated: #1e293b;
+  --surface-input: #0f172a;
+  --border-default: #1e293b;
+  --border-strong: #334155;
+  --text-primary: #f1f5f9;
+  --text-secondary: #cbd5e1;
+  --text-muted: #94a3b8;
+
+  /* Canvas e estados de nós/arestas. */
   --canvas-bg: #020617;
   --grid-line: #1e293b;
   --edge-default: #64748b;
@@ -38,10 +52,33 @@
   --weight-box-stroke: #334155;
   --node-label: #f1f5f9;
   --focus-ring: #22d3ee;
+  --arrowhead-default: #94a3b8;
+  --arrowhead-selected: #22d3ee;
+  --arrowhead-queued: #38bdf8;
+  --arrowhead-active: #f59e0b;
+  --arrowhead-path: #a78bfa;
+  --arrowhead-edge-selected: #4ade80;
+  --arrowhead-rejected: #f87171;
+  --distance-text: #cffafe;
+  --distance-text-muted: #94a3b8;
+  --distance-text-flash: #fde68a;
 }
 
 [data-theme='light'] {
   color-scheme: light;
+
+  /* Superfícies, bordas e texto da interface. */
+  --surface-app: #f8fafc;
+  --surface-panel: #ffffff;
+  --surface-elevated: #f1f5f9;
+  --surface-input: #ffffff;
+  --border-default: #e2e8f0;
+  --border-strong: #cbd5e1;
+  --text-primary: #0f172a;
+  --text-secondary: #334155;
+  --text-muted: #475569;
+
+  /* Canvas e estados de nós/arestas. */
   --canvas-bg: #f8fafc;
   --grid-line: #dbe4ee;
   --edge-default: #64748b;
@@ -77,6 +114,16 @@
   --weight-box-stroke: #cbd5e1;
   --node-label: #0f172a;
   --focus-ring: #0891b2;
+  --arrowhead-default: #64748b;
+  --arrowhead-selected: #0e7490;
+  --arrowhead-queued: #0369a1;
+  --arrowhead-active: #b45309;
+  --arrowhead-path: #6d28d9;
+  --arrowhead-edge-selected: #15803d;
+  --arrowhead-rejected: #b91c1c;
+  --distance-text: #075985;
+  --distance-text-muted: #475569;
+  --distance-text-flash: #78350f;
 
   /* Inverte a escala slate para que os utilitários existentes fiquem legíveis. */
   --color-slate-50: #0f172a;

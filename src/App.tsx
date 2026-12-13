@@ -1,21 +1,63 @@
-﻿import { useCallback, useEffect, useMemo, useState } from 'react'
+﻿import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import type { ChangeEvent } from 'react'
 import { GraphCanvas } from './components/GraphCanvas'
 import { PlayerControls } from './components/PlayerControls'
-import { StepPanel } from './components/StepPanel'
+import { SidePanel } from './components/SidePanel'
+import type { SidePanelTab } from './components/SidePanel'
 import { Toolbar } from './components/Toolbar'
 import { AlgorithmPicker } from './components/AlgorithmPicker'
 import { useGraphEditor } from './hooks/useGraphEditor'
 import { usePlayer } from './hooks/usePlayer'
+import { useTheme } from './hooks/useTheme'
 import { algorithms } from './core/algorithms'
+import { parseGraphFileText, serializeGraphFile } from './core/utils/graphFile'
 import { EXAMPLE_GRAPHS } from './data/examples'
 import type { AlgorithmDefinition } from './core/algorithms'
 import type { ExampleGraph } from './data/examples'
+
+function SunIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <circle cx="12" cy="12" r="4" />
+      <path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+    </svg>
+  )
+}
+
+function MoonIcon() {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className="h-4 w-4"
+      aria-hidden="true"
+    >
+      <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+    </svg>
+  )
+}
 
 function isTypingTarget(target: EventTarget | null): boolean {
   const element = target as HTMLElement | null
   const tag = element?.tagName?.toLowerCase()
   return tag === 'input' || tag === 'textarea' || tag === 'select' || Boolean(element?.isContentEditable)
 }
+
+const HEADER_ACTION_CLASS =
+  'rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] px-3 py-1.5 text-sm font-medium text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-40'
 
 function App() {
   const {
@@ -65,6 +107,16 @@ function App() {
   const [targetNodeId, setTargetNodeId] = useState<string | null>(null)
   const [pickingNodeRole, setPickingNodeRole] = useState<'start' | 'target' | null>(null)
   const [notice, setNotice] = useState<string | null>(null)
+  const [selectedAlgorithmId, setSelectedAlgorithmId] = useState(algorithms[0]?.id ?? '')
+  const [sideTab, setSideTab] = useState<SidePanelTab>('step')
+  const [importErrors, setImportErrors] = useState<string[]>([])
+  const fileInputRef = useRef<HTMLInputElement | null>(null)
+  const { theme, toggleTheme } = useTheme()
+
+  const selectedAlgorithm = useMemo(
+    () => algorithms.find((algorithm) => algorithm.id === selectedAlgorithmId) ?? algorithms[0] ?? null,
+    [selectedAlgorithmId],
+  )
 
   const hasSteps = playerState.steps.length > 0
   const isAnimating = playerState.status === 'playing' || playerState.index > -1
@@ -161,6 +213,64 @@ function App() {
     setPickingNodeRole(null)
     setNotice(null)
   }, [load, reset])
+
+  const handleExportGraph = useCallback(() => {
+    if (isReadOnly) return
+    const blob = new Blob([serializeGraphFile(graph)], { type: 'application/json' })
+    const url = URL.createObjectURL(blob)
+    const anchor = document.createElement('a')
+    anchor.href = url
+    anchor.download = 'nodewalk-grafo.json'
+    document.body.appendChild(anchor)
+    anchor.click()
+    anchor.remove()
+    URL.revokeObjectURL(url)
+    setImportErrors([])
+    setNotice('Grafo exportado como nodewalk-grafo.json.')
+  }, [graph, isReadOnly])
+
+  const handleImportFile = useCallback(
+    async (event: ChangeEvent<HTMLInputElement>) => {
+      const input = event.currentTarget
+      const file = input.files?.[0] ?? null
+      // Permite selecionar o mesmo arquivo novamente depois de corrigir o conteúdo.
+      input.value = ''
+      if (!file || isReadOnly) return
+
+      let parsed
+      try {
+        parsed = parseGraphFileText(await file.text())
+      } catch {
+        setImportErrors(['Não foi possível ler o arquivo. Verifique o acesso e tente novamente.'])
+        setNotice(null)
+        return
+      }
+
+      if (!parsed.ok) {
+        setImportErrors(parsed.errors)
+        setNotice(null)
+        return
+      }
+
+      const hasContent = graph.nodes.length > 0 || graph.edges.length > 0
+      if (hasContent) {
+        const confirmed = window.confirm(
+          'Importar este grafo? O grafo atual será substituído.',
+        )
+        if (!confirmed) return
+      }
+
+      loadGraph(parsed.graph)
+      load([])
+      reset()
+      setStartNodeId(null)
+      setTargetNodeId(null)
+      setPickingNodeRole(null)
+      setImportErrors([])
+      setNotice(`Grafo importado de "${file.name}".`)
+    },
+    [graph.edges.length, graph.nodes.length, isReadOnly, load, loadGraph, reset],
+  )
 
   const handleRunAlgorithm = useCallback(
     (
@@ -260,13 +370,54 @@ function App() {
   }, [canRedo, canUndo, isReadOnly, pickingNodeRole, redo, setMode, undo])
 
   return (
-    <div className="flex h-screen flex-col overflow-hidden bg-slate-950 text-slate-100">
-      <header className="flex flex-col gap-3 border-b border-slate-800 bg-slate-950/90 px-4 py-3 backdrop-blur xl:flex-row xl:items-start xl:justify-between">
-        <div className="flex items-baseline gap-3">
-          <h1 className="text-xl font-semibold tracking-tight text-slate-50">Nodewalk</h1>
-          <span className="text-sm text-slate-400">
-            {graph.nodes.length} nó(s) · {graph.edges.length} aresta(s)
-          </span>
+    <div className="flex h-screen flex-col overflow-hidden bg-[var(--surface-app)] text-[var(--text-primary)]">
+      <header className="flex flex-col gap-3 border-b border-[var(--border-default)] bg-[var(--surface-app)] px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-baseline gap-3">
+            <h1 className="text-xl font-semibold tracking-tight text-[var(--text-primary)]">Nodewalk</h1>
+            <span className="text-sm text-[var(--text-muted)]">
+              {graph.nodes.length} nó(s) · {graph.edges.length} aresta(s)
+            </span>
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleExportGraph}
+              disabled={isReadOnly}
+              className={HEADER_ACTION_CLASS}
+              title="Baixar o grafo atual como nodewalk-grafo.json"
+            >
+              Exportar JSON
+            </button>
+            <button
+              type="button"
+              onClick={() => fileInputRef.current?.click()}
+              disabled={isReadOnly}
+              className={HEADER_ACTION_CLASS}
+              title="Carregar um grafo a partir de um arquivo JSON"
+            >
+              Importar JSON
+            </button>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="application/json,.json"
+              className="hidden"
+              onChange={handleImportFile}
+              aria-hidden="true"
+              tabIndex={-1}
+            />
+            <button
+              type="button"
+              onClick={toggleTheme}
+              className="rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] p-2 text-[var(--text-secondary)] transition-colors hover:bg-[var(--surface-elevated)]"
+              aria-label={theme === 'dark' ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}
+              title={theme === 'dark' ? 'Mudar para o tema claro' : 'Mudar para o tema escuro'}
+            >
+              {theme === 'dark' ? <SunIcon /> : <MoonIcon />}
+            </button>
+          </div>
         </div>
 
         <div className="flex flex-col gap-3 lg:flex-row lg:items-start">
@@ -287,6 +438,8 @@ function App() {
           <AlgorithmPicker
             algorithms={algorithms}
             graph={graph}
+            selectedAlgorithmId={selectedAlgorithmId}
+            onSelectAlgorithm={setSelectedAlgorithmId}
             startNodeId={validStartNodeId}
             targetNodeId={validTargetNodeId}
             disabled={isReadOnly}
@@ -306,6 +459,29 @@ function App() {
           />
         </div>
       </header>
+
+      {importErrors.length > 0 && (
+        <div
+          role="alert"
+          className="flex items-start justify-between gap-3 border-b border-rose-500/30 bg-rose-500/10 px-4 py-2 text-sm text-rose-200"
+        >
+          <div>
+            <p className="font-medium">Não foi possível importar o grafo:</p>
+            <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs">
+              {importErrors.map((message, index) => (
+                <li key={`${index}-${message}`}>{message}</li>
+              ))}
+            </ul>
+          </div>
+          <button
+            type="button"
+            onClick={() => setImportErrors([])}
+            className="shrink-0 rounded border border-rose-400/30 px-2 py-0.5 text-xs text-rose-200 hover:bg-rose-400/10"
+          >
+            Fechar
+          </button>
+        </div>
+      )}
 
       {notice && !isReadOnly && (
         <div className="flex items-center justify-between gap-3 border-b border-cyan-500/20 bg-cyan-500/10 px-4 py-2 text-sm text-cyan-100">
@@ -365,9 +541,9 @@ function App() {
             />
 
             {!isReadOnly && (
-              <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-slate-800 bg-slate-950/80 px-3 py-2 text-xs text-slate-400 backdrop-blur">
+              <div className="pointer-events-none absolute bottom-3 left-3 rounded-md border border-[var(--border-default)] bg-[var(--surface-panel)] px-3 py-2 text-xs text-[var(--text-muted)] backdrop-blur">
                 <p>
-                  <span className="text-slate-300">Dica:</span>{' '}
+                  <span className="text-[var(--text-secondary)]">Dica:</span>{' '}
                   {pickingNodeRole === 'start'
                     ? 'clique em um nó para defini-lo como nó inicial.'
                     : pickingNodeRole === 'target'
@@ -384,7 +560,14 @@ function App() {
             )}
           </main>
 
-          <StepPanel step={currentStep} stepIndex={playerState.index} totalSteps={playerState.steps.length} />
+          <SidePanel
+            tab={sideTab}
+            onTabChange={setSideTab}
+            algorithm={selectedAlgorithm}
+            step={currentStep}
+            stepIndex={playerState.index}
+            totalSteps={playerState.steps.length}
+          />
         </div>
 
         <PlayerControls

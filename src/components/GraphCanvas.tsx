@@ -38,20 +38,20 @@ interface GraphCanvasProps {
 const NODE_RADIUS = 24
 
 const NODE_PALETTE: Record<NodeState, { fill: string; stroke: string; label: string }> = {
-  default: { fill: '#0f172a', stroke: '#64748b', label: 'Padrão' },
-  queued: { fill: '#1e3a5f', stroke: '#38bdf8', label: 'Na fila/pilha' },
-  active: { fill: '#78350f', stroke: '#f59e0b', label: 'Ativo' },
-  visited: { fill: '#164e63', stroke: '#22d3ee', label: 'Visitado' },
-  done: { fill: '#14532d', stroke: '#4ade80', label: 'Concluído' },
+  default: { fill: 'var(--node-default-fill)', stroke: 'var(--node-default-stroke)', label: 'Padrão' },
+  queued: { fill: 'var(--node-queued-fill)', stroke: 'var(--node-queued-stroke)', label: 'Na fila/pilha' },
+  active: { fill: 'var(--node-active-fill)', stroke: 'var(--node-active-stroke)', label: 'Ativo' },
+  visited: { fill: 'var(--node-visited-fill)', stroke: 'var(--node-visited-stroke)', label: 'Visitado' },
+  done: { fill: 'var(--node-done-fill)', stroke: 'var(--node-done-stroke)', label: 'Concluído' },
 }
 
 const EDGE_PALETTE: Record<EdgeState, { stroke: string; label: string }> = {
-  default: { stroke: '#64748b', label: 'Padrão' },
-  queued: { stroke: '#38bdf8', label: 'Na fila' },
-  active: { stroke: '#f59e0b', label: 'Ativa' },
-  selected: { stroke: '#4ade80', label: 'Selecionada' },
-  rejected: { stroke: '#f87171', label: 'Rejeitada' },
-  path: { stroke: '#a78bfa', label: 'Caminho/árvore' },
+  default: { stroke: 'var(--edge-default)', label: 'Padrão' },
+  queued: { stroke: 'var(--edge-queued)', label: 'Na fila' },
+  active: { stroke: 'var(--edge-active)', label: 'Ativa' },
+  selected: { stroke: 'var(--edge-selected)', label: 'Selecionada' },
+  rejected: { stroke: 'var(--edge-rejected)', label: 'Rejeitada' },
+  path: { stroke: 'var(--edge-path)', label: 'Caminho/árvore' },
 }
 
 /** Converte coordenadas de tela (clientX/clientY) para coordenadas do SVG. */
@@ -369,7 +369,8 @@ export function GraphCanvas({
     <div className="relative h-full w-full">
       <svg
         ref={svgRef}
-        className="h-full w-full touch-none select-none bg-slate-950"
+        className="h-full w-full touch-none select-none"
+        style={{ backgroundColor: 'var(--canvas-bg)' }}
         viewBox="0 0 1200 800"
         role="img"
         aria-label="Editor de grafo"
@@ -381,28 +382,33 @@ export function GraphCanvas({
       >
         <defs>
           <pattern id="grid" width="40" height="40" patternUnits="userSpaceOnUse">
-            <path d="M 40 0 L 0 0 0 40" fill="none" stroke="#1e293b" strokeWidth="1" />
+            <path
+              d="M 40 0 L 0 0 0 40"
+              fill="none"
+              style={{ stroke: 'var(--grid-line)' }}
+              strokeWidth="1"
+            />
           </pattern>
           <marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#94a3b8" />
+            <path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: 'var(--arrowhead-default)' }} />
           </marker>
           <marker id="arrowhead-selected" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#22d3ee" />
+            <path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: 'var(--arrowhead-selected)' }} />
           </marker>
           <marker id="arrowhead-queued" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#38bdf8" />
+            <path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: 'var(--arrowhead-queued)' }} />
           </marker>
           <marker id="arrowhead-active" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#f59e0b" />
+            <path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: 'var(--arrowhead-active)' }} />
           </marker>
           <marker id="arrowhead-path" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#a78bfa" />
+            <path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: 'var(--arrowhead-path)' }} />
           </marker>
           <marker id="arrowhead-edge-selected" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#4ade80" />
+            <path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: 'var(--arrowhead-edge-selected)' }} />
           </marker>
           <marker id="arrowhead-rejected" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
-            <path d="M 0 0 L 10 5 L 0 10 z" fill="#f87171" />
+            <path d="M 0 0 L 10 5 L 0 10 z" style={{ fill: 'var(--arrowhead-rejected)' }} />
           </marker>
         </defs>
 
@@ -415,7 +421,7 @@ export function GraphCanvas({
             const isSelected = edge.id === selectedEdgeId
             const stepEdgeState: EdgeState = (activeStep?.edgeStates[edge.id] as EdgeState | undefined) ?? 'default'
 
-            let stroke = isSelected ? '#22d3ee' : '#64748b'
+            let stroke = isSelected ? 'var(--focus-ring)' : 'var(--edge-default)'
             let markerEnd: string | undefined = graph.directed
               ? isSelected
                 ? 'url(#arrowhead-selected)'
@@ -459,7 +465,6 @@ export function GraphCanvas({
                 <path
                   d={geometry.d}
                   fill="none"
-                  stroke={stroke}
                   strokeWidth={
                     showStepColors && stepEdgeState === 'path'
                       ? 4
@@ -470,7 +475,7 @@ export function GraphCanvas({
                   strokeLinecap="round"
                   strokeDasharray={isRejected ? '6 5' : undefined}
                   markerEnd={markerEnd}
-                  style={{ pointerEvents: 'none', transition: 'stroke 220ms ease, stroke-width 220ms ease, opacity 220ms ease', opacity: isRejected ? 0.75 : 1 }}
+                  style={{ pointerEvents: 'none', stroke, transition: 'stroke 220ms ease, stroke-width 220ms ease, opacity 220ms ease', opacity: isRejected ? 0.75 : 1 }}
                 />
 
                 {graph.weighted && (
@@ -481,10 +486,15 @@ export function GraphCanvas({
                       width={28}
                       height={20}
                       rx={6}
-                      fill="#020617"
                       fillOpacity={0.9}
-                      stroke={isSelected && !showStepColors ? '#22d3ee' : '#334155'}
                       strokeWidth={1}
+                      style={{
+                        fill: 'var(--weight-box-fill)',
+                        stroke:
+                          isSelected && !showStepColors
+                            ? 'var(--focus-ring)'
+                            : 'var(--weight-box-stroke)',
+                      }}
                       onDoubleClick={(event) => {
                         if (readOnly) return
                         event.stopPropagation()
@@ -503,8 +513,8 @@ export function GraphCanvas({
                       y={geometry.labelY + 0.5}
                       textAnchor="middle"
                       dominantBaseline="central"
-                      className="fill-slate-200 text-[11px] font-medium"
-                      style={{ pointerEvents: 'none', userSelect: 'none' }}
+                      className="text-[11px] font-medium"
+                      style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--node-label)' }}
                     >
                       {edge.weight ?? 1}
                     </text>
@@ -520,11 +530,10 @@ export function GraphCanvas({
               y1={pendingSourceNode.y}
               x2={pendingEdgePointer.x}
               y2={pendingEdgePointer.y}
-              stroke="#22d3ee"
               strokeWidth={2}
               strokeDasharray="6 6"
               strokeLinecap="round"
-              style={{ pointerEvents: 'none' }}
+              style={{ pointerEvents: 'none', stroke: 'var(--focus-ring)' }}
             />
           )}
         </g>
@@ -556,20 +565,20 @@ export function GraphCanvas({
                 : {
                     fill:
                       isSelected || isPendingSource
-                        ? '#164e63'
+                        ? 'var(--node-selected-fill)'
                         : isTargetNode
-                          ? '#3b0764'
+                          ? 'var(--target-fill)'
                           : isStartNode
-                            ? '#052e2b'
-                            : '#0f172a',
+                            ? 'var(--start-fill)'
+                            : 'var(--node-default-fill)',
                     stroke:
                       isSelected || isPendingSource
-                        ? '#22d3ee'
+                        ? 'var(--node-selected-stroke)'
                         : isTargetNode
-                          ? '#c084fc'
+                          ? 'var(--target-stroke)'
                           : isStartNode
-                            ? '#34d399'
-                            : '#94a3b8',
+                            ? 'var(--start-stroke)'
+                            : 'var(--node-default-stroke)',
                   }
 
             const strokeWidth =
@@ -598,49 +607,57 @@ export function GraphCanvas({
               >
                 <circle
                   r={NODE_RADIUS}
-                  fill={palette.fill}
-                  stroke={palette.stroke}
                   strokeWidth={strokeWidth}
-                  style={{ transition: 'fill 220ms ease, stroke 220ms ease, stroke-width 220ms ease' }}
+                  style={{
+                    fill: palette.fill,
+                    stroke: palette.stroke,
+                    transition: 'fill 220ms ease, stroke 220ms ease, stroke-width 220ms ease',
+                  }}
                 />
                 {(isSelected || isDragging || isPendingSource || (showStepColors && stepNodeState === 'active') || (!showStepColors && isStartNode)) && (
                   <circle
                     r={NODE_RADIUS + 5}
                     fill="none"
-                    stroke={showStepColors ? palette.stroke : isDragging ? '#67e8f9' : isStartNode ? '#34d399' : '#22d3ee'}
                     strokeOpacity={0.35}
                     strokeWidth={2}
-                    style={{ transition: 'stroke 220ms ease' }}
+                    style={{
+                      stroke: showStepColors
+                        ? palette.stroke
+                        : isDragging
+                          ? 'var(--focus-ring)'
+                          : isStartNode
+                            ? 'var(--start-stroke)'
+                            : 'var(--node-selected-stroke)',
+                      transition: 'stroke 220ms ease',
+                    }}
                   />
                 )}
                 {isTargetNode && (
                   <circle
                     r={NODE_RADIUS + 9}
                     fill="none"
-                    stroke="#c084fc"
                     strokeOpacity={0.9}
                     strokeWidth={2}
                     strokeDasharray="5 4"
-                    style={{ transition: 'stroke 220ms ease' }}
+                    style={{ stroke: 'var(--target-stroke)', transition: 'stroke 220ms ease' }}
                   />
                 )}
                 {branchVertices.has(node.id) && (
                   <circle
                     r={NODE_RADIUS + 9}
                     fill="none"
-                    stroke="#fbbf24"
                     strokeOpacity={0.9}
                     strokeWidth={2}
                     strokeDasharray="4 3"
-                    style={{ transition: 'stroke 220ms ease' }}
+                    style={{ stroke: 'var(--branch-stroke)', transition: 'stroke 220ms ease' }}
                   />
                 )}
                 {isStartNode && (
                   <text
                     y={-NODE_RADIUS - 34}
                     textAnchor="middle"
-                    className="fill-emerald-300 text-[10px] font-semibold"
-                    style={{ pointerEvents: 'none', userSelect: 'none' }}
+                    className="text-[10px] font-semibold"
+                    style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--start-stroke)' }}
                   >
                     início
                   </text>
@@ -649,8 +666,8 @@ export function GraphCanvas({
                   <text
                     y={NODE_RADIUS + 20}
                     textAnchor="middle"
-                    className="fill-fuchsia-300 text-[10px] font-semibold"
-                    style={{ pointerEvents: 'none', userSelect: 'none' }}
+                    className="text-[10px] font-semibold"
+                    style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--target-stroke)' }}
                   >
                     destino
                   </text>
@@ -659,8 +676,8 @@ export function GraphCanvas({
                   <text
                     y={NODE_RADIUS + 20}
                     textAnchor="middle"
-                    className="fill-amber-300 text-[10px] font-semibold"
-                    style={{ pointerEvents: 'none', userSelect: 'none' }}
+                    className="text-[10px] font-semibold"
+                    style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--branch-stroke)' }}
                   >
                     ramificação
                   </text>
@@ -677,32 +694,29 @@ export function GraphCanvas({
                       width={badgeWidth}
                       height={20}
                       rx={6}
-                      fill={Number.isFinite(distance) ? '#082f49' : '#0f172a'}
-                      stroke={
-                        isDistanceUpdated
-                          ? '#f59e0b'
-                          : Number.isFinite(distance)
-                            ? '#22d3ee'
-                            : '#475569'
-                      }
                       strokeWidth={1.5}
-                      style={
-                        isDistanceUpdated
-                          ? { animation: 'distance-flash 700ms ease-out' }
-                          : undefined
-                      }
+                      className={isDistanceUpdated ? 'distance-flash' : undefined}
+                      style={{
+                        fill: Number.isFinite(distance)
+                          ? 'var(--distance-box-fill)'
+                          : 'var(--distance-box-pending)',
+                        stroke: Number.isFinite(distance)
+                          ? 'var(--distance-box-stroke)'
+                          : 'var(--distance-box-muted)',
+                      }}
                     />
                     <text
                       y={0.5}
                       textAnchor="middle"
                       dominantBaseline="central"
-                      className={`text-[10px] font-semibold tabular-nums ${
-                        isDistanceUpdated
-                          ? 'fill-amber-200'
+                      className="text-[10px] font-semibold tabular-nums"
+                      style={{
+                        fill: isDistanceUpdated
+                          ? 'var(--distance-text-flash)'
                           : Number.isFinite(distance)
-                            ? 'fill-cyan-100'
-                            : 'fill-slate-400'
-                      }`}
+                            ? 'var(--distance-text)'
+                            : 'var(--distance-text-muted)',
+                      }}
                     >
                       {distanceText}
                     </text>
@@ -711,8 +725,8 @@ export function GraphCanvas({
                 <text
                   textAnchor="middle"
                   dominantBaseline="central"
-                  className="fill-slate-100 text-[14px] font-semibold"
-                  style={{ pointerEvents: 'none', userSelect: 'none' }}
+                  className="text-[14px] font-semibold"
+                  style={{ pointerEvents: 'none', userSelect: 'none', fill: 'var(--node-label)' }}
                 >
                   {node.label}
                 </text>
@@ -762,8 +776,8 @@ export function GraphCanvas({
       </svg>
 
       {/* Legenda de cores */}
-      <div className="pointer-events-none absolute right-3 top-3 rounded-md border border-slate-800 bg-slate-950/80 px-3 py-2 text-[10px] text-slate-300 backdrop-blur">
-        <p className="mb-1 font-semibold text-slate-400">Legenda {showStepColors ? '(algoritmo)' : '(editor)'}</p>
+      <div className="pointer-events-none absolute right-3 top-3 rounded-md border border-[var(--border-default)] bg-[var(--surface-panel)] px-3 py-2 text-[10px] text-[var(--text-secondary)] backdrop-blur">
+        <p className="mb-1 font-semibold text-[var(--text-muted)]">Legenda {showStepColors ? '(algoritmo)' : '(editor)'}</p>
         <div className="grid grid-cols-2 gap-x-3 gap-y-1">
           {(Object.keys(NODE_PALETTE) as NodeState[]).map((key) => (
             <div key={key} className="flex items-center gap-1.5">
@@ -773,21 +787,27 @@ export function GraphCanvas({
           ))}
         </div>
         {sets && (
-          <p className="mt-2 border-t border-slate-800 pt-1.5 text-[10px] text-slate-400">
+          <p className="mt-2 border-t border-[var(--border-default)] pt-1.5 text-[10px] text-[var(--text-muted)]">
             Cores dos nós = {setsLabel}
           </p>
         )}
-        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-800 pt-1.5">
+        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-[var(--border-default)] pt-1.5">
           <div className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-full border border-emerald-400 bg-emerald-950" />
+            <span
+              className="inline-block h-2.5 w-2.5 rounded-full border"
+              style={{ backgroundColor: 'var(--start-fill)', borderColor: 'var(--start-stroke)' }}
+            />
             <span>Início</span>
           </div>
           <div className="flex items-center gap-1.5">
-            <span className="inline-block h-2.5 w-2.5 rounded-full border border-fuchsia-400 bg-fuchsia-950" />
+            <span
+              className="inline-block h-2.5 w-2.5 rounded-full border"
+              style={{ backgroundColor: 'var(--target-fill)', borderColor: 'var(--target-stroke)' }}
+            />
             <span>Destino</span>
           </div>
         </div>
-        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-slate-800 pt-1.5">
+        <div className="mt-2 grid grid-cols-2 gap-x-3 gap-y-1 border-t border-[var(--border-default)] pt-1.5">
           {(Object.keys(EDGE_PALETTE) as EdgeState[])
             .filter((k) => k !== 'default')
             .map((key) => (

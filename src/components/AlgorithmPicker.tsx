@@ -92,10 +92,10 @@ export function AlgorithmPicker({
   const needsWeights = Boolean(selectedAlgorithm?.requires.weighted && !graph.weighted)
 
   return (
-    <div className="flex flex-col gap-2 rounded-lg border border-slate-800 bg-slate-900/60 p-2">
+    <div className="flex flex-col gap-2 rounded-lg border border-[var(--border-default)] bg-[var(--surface-panel)] p-2">
       <div className="flex flex-wrap items-center gap-2">
-        <label className="flex items-center gap-2 text-sm text-slate-300">
-          <span className="text-slate-400">Algoritmo</span>
+        <label className="flex items-center gap-2 text-sm text-[var(--text-secondary)]">
+          <span className="text-[var(--text-muted)]">Algoritmo</span>
           <select
             value={selectedAlgorithm?.id ?? ''}
             onChange={(event) => {
@@ -103,7 +103,7 @@ export function AlgorithmPicker({
               setMessages([])
             }}
             disabled={disabled || algorithms.length === 0}
-            className="min-w-44 rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-sm text-slate-100 outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-40"
+            className="min-w-44 rounded-md border border-[var(--border-strong)] bg-[var(--surface-input)] px-2 py-1.5 text-sm text-[var(--text-primary)] outline-none focus:border-cyan-500 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {algorithms.map((algorithm) => (
               <option key={algorithm.id} value={algorithm.id}>
@@ -125,12 +125,12 @@ export function AlgorithmPicker({
       </div>
 
       {selectedAlgorithm && (
-        <p className="text-xs text-slate-400">{selectedAlgorithm.description}</p>
+        <p className="text-xs text-[var(--text-muted)]">{selectedAlgorithm.description}</p>
       )}
 
       {selectedAlgorithm?.requires.startNode && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-slate-400">Nó inicial:</span>
+          <span className="text-[var(--text-muted)]">Nó inicial:</span>
           <span className={startNodeLabel ? 'font-medium text-cyan-300' : 'text-amber-300'}>
             {startNodeLabel ?? 'nenhum selecionado (usará o primeiro nó)'}
           </span>
@@ -138,7 +138,7 @@ export function AlgorithmPicker({
             type="button"
             onClick={onPickStartNode}
             disabled={disabled}
-            className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-xs text-slate-200 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded border border-[var(--border-strong)] bg-[var(--surface-input)] px-2 py-1 text-xs text-[var(--text-secondary)] hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
             title="Clique em um nó no canvas para defini-lo como inicial"
           >
             Escolher no canvas
@@ -148,7 +148,7 @@ export function AlgorithmPicker({
               type="button"
               onClick={onClearStartNode}
               disabled={disabled}
-              className="rounded border border-slate-700 bg-transparent px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded border border-[var(--border-strong)] bg-transparent px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Limpar
             </button>
@@ -158,15 +158,15 @@ export function AlgorithmPicker({
 
       {selectedAlgorithm?.requires.targetNode && (
         <div className="flex flex-wrap items-center gap-2 text-xs">
-          <span className="text-slate-400">Nó destino (opcional):</span>
-          <span className={targetNodeLabel ? 'font-medium text-fuchsia-300' : 'text-slate-400'}>
+          <span className="text-[var(--text-muted)]">Nó destino (opcional):</span>
+          <span className={targetNodeLabel ? 'font-medium text-fuchsia-300' : 'text-[var(--text-muted)]'}>
             {targetNodeLabel ?? 'nenhum (mostra a árvore completa)'}
           </span>
           <button
             type="button"
             onClick={onPickTargetNode}
             disabled={disabled}
-            className="rounded border border-fuchsia-500/30 bg-slate-900 px-2 py-1 text-xs text-fuchsia-200 hover:bg-fuchsia-500/10 disabled:cursor-not-allowed disabled:opacity-40"
+            className="rounded border border-fuchsia-500/30 bg-[var(--surface-input)] px-2 py-1 text-xs text-fuchsia-200 hover:bg-fuchsia-500/10 disabled:cursor-not-allowed disabled:opacity-40"
             title="Clique em um nó no canvas para defini-lo como destino"
           >
             Escolher no canvas
@@ -176,7 +176,7 @@ export function AlgorithmPicker({
               type="button"
               onClick={onClearTargetNode}
               disabled={disabled}
-              className="rounded border border-slate-700 bg-transparent px-2 py-1 text-xs text-slate-400 hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+              className="rounded border border-[var(--border-strong)] bg-transparent px-2 py-1 text-xs text-[var(--text-muted)] hover:bg-[var(--surface-elevated)] disabled:cursor-not-allowed disabled:opacity-40"
             >
               Limpar
             </button>

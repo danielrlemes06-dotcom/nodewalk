@@ -245,14 +245,14 @@ function DistanceTable({
         <tbody>
           {nodeIds.map((nodeId) => (
             <tr key={nodeId}>
-              <td className="border-b border-slate-900 px-2 py-1 font-mono text-slate-200">
+              <td className="border-b border-slate-800 px-2 py-1 font-mono text-slate-200">
                 {nodeId}
               </td>
-              <td className="border-b border-slate-900 px-2 py-1 font-mono text-slate-300">
+              <td className="border-b border-slate-800 px-2 py-1 font-mono text-slate-300">
                 {formatDistance(distances[nodeId] ?? Infinity)}
               </td>
               {previous && (
-                <td className="border-b border-slate-900 px-2 py-1 font-mono text-slate-400">
+                <td className="border-b border-slate-800 px-2 py-1 font-mono text-slate-400">
                   {previous[nodeId] ?? '—'}
                 </td>
               )}
@@ -288,8 +288,8 @@ function KeyValueTable({
         <tbody>
           {entries.map(([key, value]) => (
             <tr key={key}>
-              <td className="border-b border-slate-900 px-2 py-1 font-mono text-slate-200">{key}</td>
-              <td className="border-b border-slate-900 px-2 py-1 font-mono text-slate-300">
+              <td className="border-b border-slate-800 px-2 py-1 font-mono text-slate-200">{key}</td>
+              <td className="border-b border-slate-800 px-2 py-1 font-mono text-slate-300">
                 {formatDistance(value)}
               </td>
             </tr>
@@ -683,11 +683,11 @@ export function StepPanel({ step }: StepPanelProps) {
                       <tbody>
                         {dfsTimes.map((row) => (
                           <tr key={row.key}>
-                            <td className="border-b border-slate-900 px-2 py-1 font-mono text-slate-200">{row.key}</td>
-                            <td className="border-b border-slate-900 px-2 py-1 font-mono text-slate-300">
+                            <td className="border-b border-slate-800 px-2 py-1 font-mono text-slate-200">{row.key}</td>
+                            <td className="border-b border-slate-800 px-2 py-1 font-mono text-slate-300">
                               {typeof row.discovery === 'number' ? row.discovery : '-'}
                             </td>
-                            <td className="border-b border-slate-900 px-2 py-1 font-mono text-slate-300">
+                            <td className="border-b border-slate-800 px-2 py-1 font-mono text-slate-300">
                               {typeof row.finish === 'number' ? row.finish : '-'}
                             </td>
                           </tr>

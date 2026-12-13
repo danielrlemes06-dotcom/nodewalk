@@ -36,6 +36,10 @@ export function useTheme(): { theme: Theme; toggleTheme: () => void } {
     } catch {
       // localStorage pode estar bloqueado; o tema ainda vale para esta sessão.
     }
+    // Mantém a cor da barra do navegador coerente com o tema ativo.
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', theme === 'dark' ? '#020617' : '#f8fafc')
   }, [theme])
 
   const toggleTheme = useCallback(() => {
