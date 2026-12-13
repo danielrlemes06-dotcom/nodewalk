@@ -75,6 +75,26 @@ describe('zoomViewportAt', () => {
     const atLimit = { scale: MAX_VIEWPORT_SCALE, tx: 10, ty: 20 }
     expect(zoomViewportAt(atLimit, { x: 5, y: 5 }, 2)).toBe(atLimit)
   })
+
+  it('não altera a visão no limite mínimo (0,25x)', () => {
+    const atLimit = { scale: MIN_VIEWPORT_SCALE, tx: 10, ty: 20 }
+    expect(zoomViewportAt(atLimit, { x: 5, y: 5 }, 0.5)).toBe(atLimit)
+  })
+
+  it('sai do limite mínimo exatamente quando o fator é maior que 1', () => {
+    const atLimit = { scale: MIN_VIEWPORT_SCALE, tx: 10, ty: 20 }
+    const zoomed = zoomViewportAt(atLimit, { x: 10, y: 20 }, 2)
+
+    expect(zoomed.scale).toBe(0.5)
+    // Âncora no centro da translação permanece fixa.
+    expect(zoomed.tx).toBeCloseTo(10)
+    expect(zoomed.ty).toBeCloseTo(20)
+  })
+
+  it('sai do limite máximo exatamente quando o fator é menor que 1', () => {
+    const atLimit = { scale: MAX_VIEWPORT_SCALE, tx: 0, ty: 0 }
+    expect(zoomViewportAt(atLimit, { x: 0, y: 0 }, 0.5).scale).toBe(2)
+  })
 })
 
 describe('getNodesBounds', () => {
@@ -101,6 +121,15 @@ describe('getNodesBounds', () => {
       getNodesBounds([...nodes, { id: 'x', label: 'X', x: Number.NaN, y: 0 }]),
     ).toEqual({ minX: 100, minY: 50, maxX: 300, maxY: 250 })
   })
+
+  it('retorna null quando todos os nós têm coordenadas inválidas', () => {
+    expect(
+      getNodesBounds([
+        { id: 'x', label: 'X', x: Number.NaN, y: 0 },
+        { id: 'y', label: 'Y', x: 0, y: Number.POSITIVE_INFINITY },
+      ]),
+    ).toBeNull()
+  })
 })
 
 describe('fitViewportToBounds', () => {
@@ -126,6 +155,31 @@ describe('fitViewportToBounds', () => {
       0,
     )
     expect(fitted.scale).toBe(MAX_VIEWPORT_SCALE)
+  })
+
+  it('centraliza um único nó com zoom máximo', () => {
+    const bounds = getNodesBounds([{ id: 'a', label: 'A', x: 640, y: 360 }], 24)
+    expect(bounds).not.toBeNull()
+    if (!bounds) return
+
+    const fitted = fitViewportToBounds(bounds, { width: 1280, height: 720 })
+    const center = graphToScreenPoint({ x: 640, y: 360 }, fitted)
+
+    expect(fitted.scale).toBe(MAX_VIEWPORT_SCALE)
+    expect(center.x).toBeCloseTo(640)
+    expect(center.y).toBeCloseTo(360)
+  })
+
+  it('não produz valores inválidos com tamanho disponível zero', () => {
+    const fitted = fitViewportToBounds(
+      { minX: 0, minY: 0, maxX: 100, maxY: 100 },
+      { width: 0, height: 0 },
+    )
+
+    expect(Number.isFinite(fitted.scale)).toBe(true)
+    expect(Number.isFinite(fitted.tx)).toBe(true)
+    expect(Number.isFinite(fitted.ty)).toBe(true)
+    expect(fitted.scale).toBe(MIN_VIEWPORT_SCALE)
   })
 })
 

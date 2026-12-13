@@ -1,6 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { Graph } from '../types'
 import { encodeGraphShareHash, decodeGraphShareHash, SHARE_MAX_LENGTH } from './shareLink'
+
+function toBase64Url(bytes: Uint8Array): string {
+  let binary = ''
+  for (const byte of bytes) binary += String.fromCharCode(byte)
+  return btoa(binary).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '')
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals()
+})
 
 function makeGraph(): Graph {
   return {
@@ -101,5 +111,78 @@ describe('encodeGraphShareHash / decodeGraphShareHash', () => {
 
     expect(encoded.length).toBeGreaterThan(SHARE_MAX_LENGTH)
     expect(encoded.tooLong).toBe(true)
+  })
+})
+
+describe('decodeGraphShareHash - entradas inválidas', () => {
+  it('rejeita hash vazio, sem payload ou com prefixo desconhecido', async () => {
+    await expect(decodeGraphShareHash('#g=')).resolves.toEqual({ ok: false, reason: 'invalid' })
+    await expect(decodeGraphShareHash('#g=x.abc')).resolves.toEqual({ ok: false, reason: 'invalid' })
+    await expect(decodeGraphShareHash('#g=c.')).resolves.toEqual({ ok: false, reason: 'invalid' })
+  })
+
+  it('rejeita base64url com caracteres fora do alfabeto', async () => {
+    await expect(decodeGraphShareHash('#g=u.@@@@')).resolves.toEqual({
+      ok: false,
+      reason: 'invalid',
+    })
+  })
+
+  it('rejeita hash comprimido truncado', async () => {
+    const encoded = await encodeGraphShareHash(makeGraph())
+    const truncated = encoded.hash.slice(0, Math.floor(encoded.hash.length / 2))
+
+    await expect(decodeGraphShareHash(truncated)).resolves.toEqual({
+      ok: false,
+      reason: 'invalid',
+    })
+  })
+
+  it('rejeita bytes que não são UTF-8 válido', async () => {
+    const hash = `#g=u.${toBase64Url(new Uint8Array([0xff, 0xfe, 0xfd]))}`
+
+    await expect(decodeGraphShareHash(hash)).resolves.toEqual({
+      ok: false,
+      reason: 'invalid',
+    })
+  })
+
+  it('rejeita texto UTF-8 que não é JSON', async () => {
+    const hash = `#g=u.${toBase64Url(new TextEncoder().encode('não é json'))}`
+
+    await expect(decodeGraphShareHash(hash)).resolves.toEqual({
+      ok: false,
+      reason: 'invalid',
+    })
+  })
+
+  it('aceita hash precedido de outros parâmetros na URL', async () => {
+    const encoded = await encodeGraphShareHash(makeGraph())
+    const decoded = await decodeGraphShareHash(`https://exemplo.test/pagina?x=1${encoded.hash}`)
+
+    expect(decoded).toEqual({ ok: true, graph: makeGraph() })
+  })
+})
+
+describe('fallbacks de compressão', () => {
+  it('usa base64url do JSON quando CompressionStream não existe', async () => {
+    vi.stubGlobal('CompressionStream', undefined)
+
+    const encoded = await encodeGraphShareHash(makeGraph())
+
+    expect(encoded.compressed).toBe(false)
+    expect(encoded.hash.startsWith('#g=u.')).toBe(true)
+  })
+
+  it('informa "unsupported" ao decodificar hash comprimido sem DecompressionStream', async () => {
+    const encoded = await encodeGraphShareHash(makeGraph())
+    expect(encoded.compressed).toBe(true)
+
+    vi.stubGlobal('DecompressionStream', undefined)
+
+    await expect(decodeGraphShareHash(encoded.hash)).resolves.toEqual({
+      ok: false,
+      reason: 'unsupported',
+    })
   })
 })

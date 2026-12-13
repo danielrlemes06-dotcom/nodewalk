@@ -4,6 +4,7 @@ import {
   BASE_TICK_MS,
   getTickInterval,
   INITIAL_PLAYER_STATE,
+  isPlayerReadOnly,
   playerReducer,
 } from './playerState'
 import type { PlayerState } from './playerState'
@@ -159,6 +160,15 @@ describe('playerReducer - PREV', () => {
     expect(prev.index).toBe(-1)
     expect(prev.status).toBe('idle')
   })
+
+  it('PREV antes do primeiro passo mantém idle (sem passo atual)', () => {
+    const loaded = playerReducer(INITIAL_PLAYER_STATE, { type: 'LOAD', steps: makeSteps(3) })
+    const prev = playerReducer(loaded, { type: 'PREV' })
+
+    expect(prev.index).toBe(-1)
+    expect(prev.status).toBe('idle')
+    expect(prev.steps).toHaveLength(3)
+  })
 })
 
 describe('playerReducer - RESET', () => {
@@ -236,5 +246,50 @@ describe('casos de borda', () => {
     const next = playerReducer(state, { type: 'PLAY' })
     expect(next.index).toBe(2)
     expect(next.status).toBe('playing')
+  })
+})
+
+describe('isPlayerReadOnly', () => {
+  it('libera a edição no estado inicial', () => {
+    expect(isPlayerReadOnly(INITIAL_PLAYER_STATE)).toBe(false)
+  })
+
+  it('bloqueia a edição quando há um passo carregado', () => {
+    const state = run(
+      INITIAL_PLAYER_STATE,
+      { type: 'LOAD', steps: makeSteps(3) },
+      { type: 'NEXT' },
+    )
+    expect(state.index).toBe(0)
+    expect(isPlayerReadOnly(state)).toBe(true)
+  })
+
+  it('bloqueia durante a reprodução mesmo antes do primeiro passo', () => {
+    const state: PlayerState = { steps: makeSteps(2), index: -1, status: 'playing', speed: 1 }
+    expect(isPlayerReadOnly(state)).toBe(true)
+  })
+
+  it('continua bloqueado ao pausar ou finalizar', () => {
+    const paused: PlayerState = { steps: makeSteps(2), index: 1, status: 'paused', speed: 1 }
+    const finished: PlayerState = { steps: makeSteps(2), index: 1, status: 'finished', speed: 1 }
+
+    expect(isPlayerReadOnly(paused)).toBe(true)
+    expect(isPlayerReadOnly(finished)).toBe(true)
+  })
+
+  it('libera após RESET, mesmo mantendo os passos em memória', () => {
+    const loaded = run(INITIAL_PLAYER_STATE, { type: 'LOAD', steps: makeSteps(3) }, { type: 'PLAY' })
+    const reset = playerReducer(loaded, { type: 'RESET' })
+
+    expect(reset.steps).toHaveLength(3)
+    expect(isPlayerReadOnly(reset)).toBe(false)
+  })
+
+  it('volta a liberar depois de descartar os passos', () => {
+    const loaded = run(INITIAL_PLAYER_STATE, { type: 'LOAD', steps: makeSteps(3) }, { type: 'NEXT' })
+    const discarded = run(loaded, { type: 'RESET' }, { type: 'LOAD', steps: [] })
+
+    expect(discarded.steps).toEqual([])
+    expect(isPlayerReadOnly(discarded)).toBe(false)
   })
 })

@@ -12,6 +12,7 @@ import { useGraphEditor } from './hooks/useGraphEditor'
 import { usePlayer } from './hooks/usePlayer'
 import { useTheme } from './hooks/useTheme'
 import { algorithms } from './core/algorithms'
+import { isPlayerReadOnly } from './core/player'
 import { parseGraphFileText, serializeGraphFile } from './core/utils/graphFile'
 import {
   SHARE_MAX_LENGTH,
@@ -135,7 +136,7 @@ function App() {
   )
 
   const hasSteps = playerState.steps.length > 0
-  const isReadOnly = playerState.status === 'playing' || playerState.index > -1
+  const isReadOnly = isPlayerReadOnly(playerState)
   const isEmptyGraph = graph.nodes.length === 0 && graph.edges.length === 0
 
   // Se o usuário editar o grafo, descarta passos carregados para não animar grafo desatualizado.

@@ -48,6 +48,14 @@ function clampIndex(index: number, stepsLength: number): number {
   return Math.min(Math.max(index, -1), stepsLength - 1)
 }
 
+/**
+ * Indica se a animação está ativa (tocando ou com um passo carregado).
+ * Enquanto verdadeiro, a edição do grafo deve ficar bloqueada.
+ */
+export function isPlayerReadOnly(state: PlayerState): boolean {
+  return state.status === 'playing' || state.index > -1
+}
+
 function getNextIndex(state: PlayerState): { index: number; status: PlayerStatus } {
   const lastIndex = state.steps.length - 1
   if (state.steps.length === 0) {
@@ -66,6 +74,11 @@ function getNextIndex(state: PlayerState): { index: number; status: PlayerStatus
 
 function getPrevIndex(state: PlayerState): { index: number; status: PlayerStatus } {
   if (state.steps.length === 0) {
+    return { index: -1, status: 'idle' }
+  }
+
+  // Antes do primeiro passo não há para onde voltar: mantém o estado idle.
+  if (state.index < 0) {
     return { index: -1, status: 'idle' }
   }
 

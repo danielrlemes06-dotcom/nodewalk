@@ -78,7 +78,8 @@ export const bfsAlgorithm: AlgorithmDefinition = {
     // Linha 3+
     while (queue.length > 0) {
       // Linha 4: desenfileirar
-      const currentId = queue.shift() as string
+      const currentId = queue.shift()
+      if (currentId === undefined) break
       nodeStates[currentId] = 'active'
       steps.push(
         snapshotStep(

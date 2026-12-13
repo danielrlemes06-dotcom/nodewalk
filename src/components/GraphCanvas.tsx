@@ -1,4 +1,4 @@
-﻿import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from 'react'
+﻿import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { AlgorithmStep, Graph, GraphEdge, GraphNode } from '../core/types'
 import {
@@ -118,31 +118,57 @@ function normalize(dx: number, dy: number): { x: number; y: number; len: number 
   return { x: dx / len, y: dy / len, len }
 }
 
-function getParallelEdgeInfo(graph: Graph, edge: GraphEdge): { offsetIndex: number; pairCount: number } {
-  if (edge.source === edge.target) return { offsetIndex: 0, pairCount: 1 }
-  const family = graph.edges.filter((candidate) => {
-    if (candidate.source === candidate.target) return false
-    return (
-      (candidate.source === edge.source && candidate.target === edge.target) ||
-      (candidate.source === edge.target && candidate.target === edge.source)
-    )
-  })
-  if (family.length <= 1) return { offsetIndex: 0, pairCount: family.length || 1 }
-  const sorted = [...family].sort((a, b) => {
-    const ka = `${a.source}->${a.target}#${a.id}`
-    const kb = `${b.source}->${b.target}#${b.id}`
-    return ka.localeCompare(kb)
-  })
-  const index = sorted.findIndex((item) => item.id === edge.id)
-  return { offsetIndex: index === -1 ? 0 : index, pairCount: sorted.length }
+interface EdgeGeometry {
+  d: string
+  labelX: number
+  labelY: number
+}
+
+/**
+ * Pré-calcula, uma vez por render relevante, quantas arestas paralelas existem
+ * para cada par de nós. Evita um filtro O(E) por aresta dentro do render.
+ */
+function buildParallelEdgeInfo(
+  edges: readonly GraphEdge[],
+): Map<string, { offsetIndex: number; pairCount: number }> {
+  const groups = new Map<string, GraphEdge[]>()
+  for (const edge of edges) {
+    if (edge.source === edge.target) continue
+    const key =
+      edge.source < edge.target
+        ? `${edge.source}\u0000${edge.target}`
+        : `${edge.target}\u0000${edge.source}`
+    const group = groups.get(key)
+    if (group) group.push(edge)
+    else groups.set(key, [edge])
+  }
+
+  const info = new Map<string, { offsetIndex: number; pairCount: number }>()
+  for (const group of groups.values()) {
+    const sorted = [...group].sort((a, b) => {
+      const ka = `${a.source}->${a.target}#${a.id}`
+      const kb = `${b.source}->${b.target}#${b.id}`
+      return ka.localeCompare(kb)
+    })
+    sorted.forEach((edge, index) => {
+      info.set(edge.id, { offsetIndex: index, pairCount: sorted.length })
+    })
+  }
+
+  for (const edge of edges) {
+    if (!info.has(edge.id)) info.set(edge.id, { offsetIndex: 0, pairCount: 1 })
+  }
+  return info
 }
 
 function getEdgeGeometry(
   graph: Graph,
   edge: GraphEdge,
-): { d: string; labelX: number; labelY: number } | null {
-  const source = getNodeById(graph, edge.source)
-  const target = getNodeById(graph, edge.target)
+  nodeById: Map<string, GraphNode>,
+  parallelInfo: Map<string, { offsetIndex: number; pairCount: number }>,
+): EdgeGeometry | null {
+  const source = nodeById.get(edge.source)
+  const target = nodeById.get(edge.target)
   if (!source || !target) return null
 
   if (edge.source === edge.target) {
@@ -162,8 +188,17 @@ function getEdgeGeometry(
   const nx = -uy
   const ny = ux
 
-  const { offsetIndex, pairCount } = getParallelEdgeInfo(graph, edge)
-  const curveMagnitude = pairCount > 1 ? (offsetIndex === 0 ? -26 : 26) : 0
+  const { offsetIndex, pairCount } = parallelInfo.get(edge.id) ?? { offsetIndex: 0, pairCount: 1 }
+  // Com duas arestas, mantém o par -26/+26; com três ou mais, distribui
+  // simetricamente e deixa a aresta central reta (evita sobreposição).
+  const curveMagnitude =
+    pairCount > 1
+      ? pairCount === 2
+        ? offsetIndex === 0
+          ? -26
+          : 26
+        : (offsetIndex - (pairCount - 1) / 2) * 52
+      : 0
 
   const startX = source.x + ux * NODE_RADIUS
   const startY = source.y + uy * NODE_RADIUS
@@ -320,6 +355,21 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
   const [viewport, setViewport] = useState<Viewport>(DEFAULT_VIEWPORT)
   const viewportRef = useRef<Viewport>(DEFAULT_VIEWPORT)
+
+  // Geometria das arestas é memoizada: avançar passos da animação não muda o
+  // grafo e não deve refazer o cálculo de todas as arestas a cada render.
+  const nodeById = useMemo(
+    () => new Map(graph.nodes.map((node) => [node.id, node])),
+    [graph.nodes],
+  )
+  const parallelEdgeInfo = useMemo(() => buildParallelEdgeInfo(graph.edges), [graph.edges])
+  const edgeGeometries = useMemo(() => {
+    const geometries = new Map<string, EdgeGeometry | null>()
+    for (const edge of graph.edges) {
+      geometries.set(edge.id, getEdgeGeometry(graph, edge, nodeById, parallelEdgeInfo))
+    }
+    return geometries
+  }, [graph, nodeById, parallelEdgeInfo])
   const panRef = useRef<{
     pointerId: number
     start: ViewportPoint
@@ -791,7 +841,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
 
           <g aria-label="Arestas">
             {graph.edges.map((edge) => {
-              const geometry = getEdgeGeometry(graph, edge)
+              const geometry = edgeGeometries.get(edge.id) ?? null
               if (!geometry) return null
               const isSelected = edge.id === selectedEdgeId
               const stepEdgeState: EdgeState = (activeStep?.edgeStates[edge.id] as EdgeState | undefined) ?? 'default'
@@ -1115,7 +1165,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             (() => {
               const edge = graph.edges.find((item) => item.id === effectiveEditingEdgeId)
               if (!edge) return null
-              const geometry = getEdgeGeometry(graph, edge)
+              const geometry = edgeGeometries.get(edge.id) ?? null
               if (!geometry) return null
               const width = 64
               const height = 28
