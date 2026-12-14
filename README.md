@@ -9,9 +9,7 @@ Visualizador interativo de algoritmos de grafos: desenhe um grafo, escolha um al
 
 **Acesse o site: https://nodewalk.vercel.app/**
 
-<!-- Quando o GIF estiver em docs/demo.gif, apague esta linha e a de fechamento e deixe só a imagem:
 ![Demonstração do Nodewalk](docs/demo.gif)
--->
 
 ## O que é
 
