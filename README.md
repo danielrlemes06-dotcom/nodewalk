@@ -7,7 +7,7 @@ Visualizador interativo de algoritmos de grafos: desenhe um grafo, escolha um al
 ![React](https://img.shields.io/badge/React-19-61dafb)
 ![Licença MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-green)
 
-**Acesse o site: https://SEU-LINK-AQUI**
+**Acesse o site: https://nodewalk.vercel.app/**
 
 <!-- Quando o GIF estiver em docs/demo.gif, apague esta linha e a de fechamento e deixe só a imagem:
 ![Demonstração do Nodewalk](docs/demo.gif)
@@ -98,7 +98,7 @@ Para adicionar um algoritmo, veja o [CONTRIBUTING.md](CONTRIBUTING.md).
 ## Autor
 
 **Daniel Rodrigues Lemes**
-GitHub: [danielrlemes06-dotcom](https://github.com/danielrlemes06-dotcom) · LinkedIn: https://SEU-LINKEDIN-AQUI
+GitHub: [danielrlemes06-dotcom](https://github.com/danielrlemes06-dotcom) · LinkedIn: https://www.linkedin.com/in/daniel-lemes-527814379
 
 ## Licença
 
