@@ -1,4 +1,4 @@
-﻿import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import { forwardRef, useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { PointerEvent as ReactPointerEvent } from 'react'
 import type { AlgorithmStep, Graph, GraphEdge, GraphNode } from '../core/types'
 import {
@@ -839,7 +839,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             pointerEvents="none"
           />
 
-          <g aria-label="Arestas">
+          <g role="group" aria-label="Arestas">
             {graph.edges.map((edge) => {
               const geometry = edgeGeometries.get(edge.id) ?? null
               if (!geometry) return null
@@ -963,7 +963,7 @@ export const GraphCanvas = forwardRef<GraphCanvasHandle, GraphCanvasProps>(funct
             )}
           </g>
 
-          <g aria-label="Nós">
+          <g role="group" aria-label="Nós">
             {graph.nodes.map((node) => {
               const isSelected = node.id === selectedNodeId
               const isDragging = node.id === draggingNodeId
