@@ -101,3 +101,9 @@ GitHub: [danielrlemes06-dotcom](https://github.com/danielrlemes06-dotcom) · Lin
 ## Licença
 
 MIT. Veja o arquivo [LICENSE](LICENSE).
+
+## Demonstração
+
+Veja o Nodewalk em funcionamento:
+
+![Demonstração do Nodewalk](docs/img/demonstracao1.gif)
